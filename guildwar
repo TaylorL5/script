@@ -204,43 +204,62 @@ local function emblem(parent,x,y)
     end
 end
 edge(menu)
+local compact = false
+local content = element("Frame",menu,"Content",0,0,644,522)
 local sidebar = element("Frame",menu,"Workspace",0,0,174,522,rgb(12,13,14),15)
-element("Frame",sidebar,"Divider",173,0,1,522,rgb(35,37,43))
-local plaque = element("Frame",sidebar,"Badge",16,17,38,38,rgb(22,44,35),11)
-edge(plaque)
+local sideDivider=element("Frame",sidebar,"Divider",173,0,1,522,rgb(35,37,43))
+local plaque = element("TextButton",sidebar,"Badge",14,16,38,38,rgb(22,44,35),11)
+plaque.Text=""
 emblem(plaque,6,6)
-caption(sidebar,brand,64,14,105,26,20)
-element("Frame",sidebar,"Online",65,44,6,6,mint,3)
-label(sidebar,"In game",77,38,90,18,12,muted)
-rule(sidebar,16,69,141)
-for _,line in ipairs({{"WORKSPACE",78},{"EFFECTS",237},{"MANAGE",393}}) do
-    caption(sidebar,line[1],19,line[2],135,17,10).TextColor3 = rgb(137,148,145)
+local sideBrand=caption(sidebar,brand,61,14,78,26,18)
+local liveDot=element("Frame",sidebar,"Online",62,44,6,6,mint,3)
+local liveLabel=label(sidebar,"In game",74,38,75,18,12,muted)
+local collapse=element("TextButton",sidebar,"Collapse",133,20,29,29,surface,8)
+collapse.Text,collapse.TextSize="‹",20
+local fullOnly={sideBrand,liveDot,liveLabel,collapse}
+local applyLayout
+local function wide(item)
+    table.insert(fullOnly,item)
+    return item
 end
-local header = element("Frame",menu,"Drag",175,0,215,72)
+wide(element("Frame",sidebar,"Bar",16,69,141,1,dim))
+for _,line in ipairs({{"WORKSPACE",78},{"EFFECTS",237},{"MANAGE",393}}) do
+    wide(caption(sidebar,line[1],19,line[2],135,17,10)).TextColor3 = rgb(137,148,145)
+end
+local header = element("Frame",content,"Drag",175,0,215,72)
 local heading = caption(header,"Home",19,9,190,31,24)
 local subtitle = label(header,"Player and session overview",20,40,193,19,12,muted)
-rule(menu,194,69,430)
-local search = element("TextBox",menu,"Search",397,17,177,36,surface,10)
+rule(content,194,69,430)
+local search = element("TextBox",content,"Search",397,17,177,36,surface,10)
+local lens=element("Frame",search,"Lens",13,11,11,11,nil,6)
+local lensLine=Instance.new("UIStroke")
+lensLine.Color,lensLine.Thickness,lensLine.Parent=muted,1.5,lens
+local stem=element("Frame",search,"Handle",21,22,6,2,muted,1)
+stem.Rotation=45
+listen(search,"Changed",function(k)
+    if k=="Text" then lens.Visible=search.Text=="" stem.Visible=lens.Visible end
+end)
 search.PlaceholderText = "Search features"
 search.PlaceholderColor3 = muted
 search.Text,search.TextColor3,search.TextSize = "",ink,13
 search.Font = Enum.Font.BuilderSansMedium
 search.ClearTextOnFocus = true
 edge(search)
-local close = element("TextButton",menu,"Minimize",586,17,38,36,surface,10)
+local close = element("TextButton",content,"Minimize",586,17,38,36,surface,10)
 close.Text, close.TextSize = "−",22
 local reopen = element("TextButton",ScreenGui,"OpenHub",12,80,76,36,surface,9)
 reopen.Text,reopen.Visible = brand,false
-rule(menu,194,481,430)
-local summary = label(menu,"",431,489,193,21,12,muted)
+rule(content,194,481,430)
+local summary = label(content,"",431,489,193,21,12,muted)
 summary.TextXAlignment = Enum.TextXAlignment.Right
-local keycap = element("TextLabel",menu,"ShiftHint",194,490,75,20,surface,5)
+local keycap = element("TextLabel",content,"ShiftHint",194,490,75,20,surface,5)
 keycap.Text,keycap.TextSize = "Right Shift",11
-label(menu,"Toggle menu",279,489,138,21,12,muted)
+label(content,"Toggle menu",279,489,138,21,12,muted)
 -- The watermark uses the device-safe top edge independently of Roblox's top bar.
 local markLayer = Instance.new("ScreenGui")
 markLayer.Name = "TsTopBar"
 markLayer.ResetOnSpawn = false
+markLayer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 markLayer.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 markLayer.DisplayOrder = ScreenGui.DisplayOrder+1
 markLayer.Parent = ScreenGui.Parent
@@ -266,6 +285,10 @@ element("Frame",mark,"Divider",147,38,1,13,dim)
 local elapsedText = label(mark,"00:00:00",159,32,70,24,12,ink)
 local markClock = label(mark,"",228,32,64,24,12,muted)
 markClock.TextXAlignment = Enum.TextXAlignment.Right
+-- Draw every label above the bar, including on clients using global layering.
+for _,child in ipairs(mark:GetChildren()) do
+    if child:IsA("GuiObject") then child.ZIndex = 2 end
+end
 local refreshSession
 
 local pages, tabs = {}, {}
@@ -292,12 +315,12 @@ local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tr
 local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
     "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects","Sound effects and volume","Exclude players and bots"}
 local indicators,navNames,navIcons = {},{},{}
-local refreshFriends
+local refreshFriends,hideSearch
 -- Small line icons drawn at native resolution, without external assets.
-local function navIcon(parent,index)
+local function navIcon(parent,index,shift)
     local parts = {}
     local function line(x,y,w,h,angle,radius,outline)
-        local item = element("Frame",parent,"Glyph",x+14,y+9,w,h,muted,radius or 1)
+        local item = element("Frame",parent,"Glyph",x+14,y+9+(shift or 0),w,h,muted,radius or 1)
         item.Rotation=angle or 0
         if outline then
             item.BackgroundTransparency=1
@@ -332,6 +355,7 @@ local function navIcon(parent,index)
     return function(color) for _,p in ipairs(parts) do p[1][p[2]]=color end end
 end
 local function selectPage(index)
+    if hideSearch then hideSearch() end
     disarm()
     heading.Text,subtitle.Text = titles[index],descriptions[index]
     for i,button in ipairs(tabs) do
@@ -354,7 +378,7 @@ for i,title in ipairs(titles) do
     navIcons[i]=navIcon(button,i)
     indicators[i] = element("Frame",button,"Active",0,8,3,16,mint,2)
     tabs[i] = button
-    pages[i] = element("Frame",menu,key.."Page",194,85,430,382)
+    pages[i] = element("Frame",content,key.."Page",194,85,430,382)
     listen(button,"MouseEnter",function()
         if not pages[i].Visible then button.BackgroundColor3=surface end
     end)
@@ -363,6 +387,22 @@ for i,title in ipairs(titles) do
     end)
     listen(button,"Activated",function() selectPage(i) end)
 end
+local function switchRail()
+    compact=not compact
+    for _,item in ipairs(fullOnly) do item.Visible=not compact end
+    sidebar.Size=UDim2.fromOffset(compact and 64 or 174,522)
+    sideDivider.Position=UDim2.fromOffset(compact and 63 or 173,0)
+    content.Position=UDim2.fromOffset(compact and -110 or 0,0)
+    menu.Size=UDim2.fromOffset(compact and 534 or 644,522)
+    for i,button in ipairs(tabs) do
+        button.Size=UDim2.fromOffset(compact and 44 or 153,31)
+        navNames[i].Visible=not compact
+    end
+    if applyLayout then applyLayout() end
+    if compact then notify("Tap the palm logo to expand the sidebar.",nil,"sidebar") end
+end
+listen(collapse,"Activated",switchRail)
+listen(plaque,"Activated",switchRail)
 local aimPage, targetPage, visualPage = pages[1], pages[2], pages[3]
 local stylePage, settings = pages[4], pages[7]
 unload.Parent = settings
@@ -374,7 +414,9 @@ local function group(parent,key,y,h)
 end
 local function section(parent, text, y)
     local item = caption(parent,text,2,y,425,20,11)
-    item.TextColor3 = rgb(164,178,173)
+    local start = 18 + #text*7
+    rule(parent,start,y+10,428-start)
+    item.TextColor3 = rgb(171,187,181)
 end
 selectPage(6)
 do
@@ -387,19 +429,60 @@ do
         "settings notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "bullet tracers tracer colors colours custom hex shot effects fade duration",
         "sounds audio hit elimination kill death bullet sounds volume preview","friends friend list ignore exclude bots"}
-    listen(search,"FocusLost",function(enter)
-        local q = search.Text:lower():match("^%s*(.-)%s*$")
-        if q == "" then return end
-        for _,i in ipairs({6,1,2,3,4,5,7,8,9,10}) do
-            if titles[i]:lower() == q or terms[i]:find(q,1,true) then
-                selectPage(i)
-                search.Text = ""
-                search.PlaceholderText = "Search features..."
-                return
+    local results=element("Frame",content,"Results",346,59,228,50,rgb(17,20,21),11)
+    results.Visible,results.ZIndex,results.Active=false,20,true
+    edge(results)
+    local hits={}
+    local noHits=label(results,"No matching tabs",13,9,202,30,13,muted)
+    local matches={}
+    hideSearch=function()
+        results.Visible=false
+        search.Text=""
+    end
+    for row=1,5 do
+        local item=element("TextButton",results,"Result"..row,6,6+(row-1)*38,216,34,surface,7)
+        item.TextXAlignment=Enum.TextXAlignment.Left
+        hits[row]=item
+        listen(item,"Activated",function()
+            local index=matches[row]
+            if index then selectPage(index) end
+        end)
+    end
+    local function find()
+        local q=search.Text:lower():match("^%s*(.-)%s*$")
+        matches={}
+        results.Visible=q~=""
+        if q=="" then return end
+        for _,idx in ipairs({6,1,2,10,3,4,8,9,5,7}) do
+            if titles[idx]:lower():find(q,1,true) then table.insert(matches,idx) end
+        end
+        for idx,words in ipairs(terms) do
+            if not titles[idx]:lower():find(q,1,true) and words:find(q,1,true) then
+                table.insert(matches,idx)
             end
         end
-        search.Text = ""
-        search.PlaceholderText = "No match. Try again"
+        noHits.Visible=#matches==0
+        results.Size=UDim2.fromOffset(228,10+38*math.clamp(#matches,1,5))
+        for row,b in ipairs(hits) do
+            local idx=matches[row]
+            b.Visible=idx~=nil
+            if idx then
+                b.Text="    "..titles[idx]
+                b.BackgroundColor3=row==1 and rgb(26,48,39) or rgb(25,28,30)
+                b.TextColor3=row==1 and mint or ink
+            end
+        end
+    end
+    listen(search,"Changed",function(k) if k=="Text" then find() end end)
+    listen(search,"FocusLost",function(enter)
+        if enter then
+            find()
+            if matches[1] then selectPage(matches[1]) end
+        else
+            task.delay(0.25,function()
+                if not search:IsFocused() then results.Visible=false end
+            end)
+        end
     end)
     local name = LocalPlayer.DisplayName or LocalPlayer.Name
     local handle = "@"..LocalPlayer.Name
@@ -407,37 +490,76 @@ do
         local image = element("ImageLabel",parent,kind,x,y,w,h,rgb(28,32,31),7)
         image.Image = "rbxthumb://type="..kind.."&id="..LocalPlayer.UserId.."&w=420&h=420"
         image.ScaleType = Enum.ScaleType.Fit
+        return image
     end
-    rule(sidebar,16,483,141)
+    wide(element("Frame",sidebar,"Bar",16,483,141,1,dim))
     avatar(sidebar,"AvatarHeadShot",14,487,30,30)
-    caption(sidebar,name,54,485,108,17,12)
-    label(sidebar,handle,54,501,108,16,11,muted).TextTruncate = Enum.TextTruncate.AtEnd
+    wide(caption(sidebar,name,54,485,108,17,12))
+    wide(label(sidebar,handle,54,501,108,16,11,muted)).TextTruncate = Enum.TextTruncate.AtEnd
     local home = pages[6]
-    local card = group(home,"MyPlayer",0,232)
-    avatar(card,"Avatar",267,12,151,208)
-    avatar(card,"AvatarHeadShot",17,21,48,48)
-    caption(card,name,78,20,180,26,18)
-    label(card,handle,79,46,177,18,13,muted).TextTruncate=Enum.TextTruncate.AtEnd
-    rule(card,18,88,229)
-    local function field(text,y,value)
-        label(card,text,18,y,105,26,14,muted)
-        local output = caption(card,value,115,y,132,26,14)
-        output.TextXAlignment = Enum.TextXAlignment.Right
-        return output
+    local card=group(home,"MyPlayer",0,180)
+    -- A layered mint backdrop for the local avatar, independent of any external art.
+    local art=element("Frame",card,"Portrait",268,10,152,160,rgb(13,28,25),12)
+    for n=0,4 do
+        local size=148-n*24
+        local arc=element("Frame",art,"Halo",76-size/2,80-size/2,size,size,nil,size/2)
+        local ring=Instance.new("UIStroke")
+        ring.Color,ring.Thickness,ring.Transparency,ring.Parent=mint,1,0.86-0.04*n,arc
     end
-    field("User ID",104,tostring(LocalPlayer.UserId))
-    field("Account age",143,tostring(LocalPlayer.AccountAge).." days")
-    local speed = field("Walk speed",182,"—")
-    section(home,"LIVE SESSION",250)
-    local session = group(home,"SessionOverview",279,96)
-    local values = {}
+    local portrait=avatar(art,"Avatar",0,0,152,160)
+    portrait.BackgroundTransparency=1
+    caption(card,name,17,13,240,29,21)
+    label(card,handle,18,43,232,18,13,muted).TextTruncate=Enum.TextTruncate.AtEnd
+    rule(card,18,74,230)
+    local function field(text,y,value)
+        label(card,text,18,y,95,22,13,muted)
+        local out=caption(card,value,109,y,139,22,13)
+        out.TextXAlignment=Enum.TextXAlignment.Right
+        return out
+    end
+    field("User ID",82,tostring(LocalPlayer.UserId))
+    field("Account age",111,tostring(LocalPlayer.AccountAge).." days")
+    local speed=field("Walk speed",140,"—")
+    section(home,"LIVE SESSION",197)
+    local session=group(home,"SessionOverview",222,94)
+    local values,graphs,history={},{},{{},{}}
     for i,key in ipairs({"FPS","PING","SESSION","PLAYERS"}) do
         local x=14+(i-1)*105
-        if i>1 then element("Frame",session,"Divider",x-12,21,1,54,dim) end
-        label(session,({"FPS","Ping","Time","Players"})[i],x,16,90,20,13,muted)
-        values[i]=caption(session,"—",x,39,91,36,19)
-        if i<=2 then values[i].TextColor3=mint end
+        if i>1 then element("Frame",session,"Divider",x-10,16,1,62,dim) end
+        label(session,({"FPS","Ping","Time","Players"})[i],x,10,90,18,12,muted)
+        values[i]=caption(session,"—",x,31,91,29,18)
         values[i].Name=key.."Value"
+        if i<=2 then
+            values[i].TextColor3=mint
+            graphs[i]={}
+            for j=1,20 do
+                local bar=element("Frame",session,"Sample",x+(j-1)*4,79,3,2,mint,1)
+                bar.AnchorPoint=Vector2.new(0,1)
+                bar.BackgroundTransparency=0.85
+                graphs[i][j]=bar
+            end
+        else
+            label(session,i==3 and "this session" or "in server",x,62,86,20,11,muted)
+        end
+    end
+    local function sample(i,value)
+        if not value then return end
+        local data=history[i]
+        table.insert(data,value)
+        if #data>20 then table.remove(data,1) end
+        local peak=1
+        for _,v in ipairs(data) do peak=math.max(v,peak) end
+        for j,b in ipairs(graphs[i]) do
+            local v=data[j-20+#data]
+            b.Size=UDim2.fromOffset(3,v and math.max(2,math.floor(16*v/peak)) or 2)
+            b.BackgroundTransparency=v and (j==20 and 0 or 0.35) or 0.85
+        end
+    end
+    for slot,idx in ipairs({10,5,7}) do
+        local quick=element("TextButton",home,"Quick"..titles[idx],(slot-1)*146,334,138,43,surface,9)
+        quick.Text="     "..titles[idx]
+        navIcon(quick,idx,5)(mint)
+        listen(quick,"Activated",function() selectPage(idx) end)
     end
     local seconds,window,frames = 0,0,0
     refreshSession = function(dt)
@@ -447,6 +569,8 @@ do
         window,frames = 0,0
         local ok,ping = pcall(function() return LocalPlayer:GetNetworkPing() end)
         local latency = ok and type(ping)=="number" and math.floor(ping*1000+0.5).." ms" or "—"
+        sample(1,tonumber(fps))
+        sample(2,tonumber(latency:match("%d+")))
         values[1].Text,values[2].Text = fps,latency
         values[3].Text = string.format("%dm %02ds",math.floor(seconds/60),math.floor(seconds%60))
         values[4].Text = #Players:GetPlayers().."/"..Players.MaxPlayers
@@ -526,13 +650,14 @@ local function aimDown()
     return UserInputService:IsMouseButtonPressed(Config.AimKey)
 end
 local function toggleMenu()
+    hideSearch()
     disarm()
     drag = nil
     menu.Visible = not menu.Visible
     reopen.Visible = not menu.Visible
 end
 local markMoved = false
-mark.ZIndex = 5
+mark.ZIndex = 1
 listen(mark, "Activated", function(input)
     if markMoved and (not input or input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch) then return end
@@ -563,12 +688,14 @@ local function layout()
     placeMark()
     placeKeys()
     local barBottom = 10 + 60*markScale.Scale
-    local factor = math.clamp(math.min((size.X-12)/644, (size.Y-barBottom-6)/522), 0.1, 1)
+    local menuWidth=compact and 534 or 644
+    local factor = math.clamp(math.min((size.X-12)/menuWidth, (size.Y-barBottom-6)/522), 0.1, 1)
     scale.Scale = factor
-    left = math.clamp(left, 0, math.max(0, size.X-644*factor))
+    left = math.clamp(left, 0, math.max(0, size.X-menuWidth*factor))
     top = math.clamp(top, barBottom, math.max(barBottom, size.Y-522*factor))
     menu.Position = UDim2.fromOffset(left, top)
 end
+applyLayout=layout
 listen(ScreenGui, "Changed", function(key) if key == "AbsoluteSize" then layout() end end)
 layout()
 local function draggable(item, start)
