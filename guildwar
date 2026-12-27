@@ -529,7 +529,8 @@ do
         {"Minimal",snapshot({Skeleton=false,Glow=false,ShowName=false,ShowFov=false})},
         {"Visuals only",snapshot({AimEnabled=false,ShowFov=false})}
     }
-    local function apply(code)
+    local function apply(code, validateOnly)
+        if type(code) ~= "string" then return false end
         code = code:match("^%s*(.-)%s*$")
         if #code > 128 or not code:match("^GW[123]%-%d[%d%-]*$") then return false end
         local values = {}
@@ -542,6 +543,7 @@ do
         local legacy = code:sub(1,3) == "GW1"
         local version = tonumber(code:sub(3,3))
         if #values ~= 5+version+#keys then return false end
+        if validateOnly then return true end
         Config.Box3D = version == 3 and values[8+#keys] == 1
         Config.CameraFov = legacy and 0 or values[7+#keys]
         for i,key in ipairs(sliders) do Config[key] = values[i+2] end
@@ -565,7 +567,7 @@ do
         box.Font,box.TextSize = Enum.Font.GothamMedium,14
         return box
     end
-    local feedback = label(page,"Copy a code to keep it after this session.",1,345,429,34,14,muted)
+    local feedback = label(page,"Save a slot to restore it on reload.",1,345,429,34,14,muted)
     local function report(text,failed)
         feedback.Text,feedback.TextColor3 = text,failed and danger or mint
     end
@@ -577,7 +579,7 @@ do
             report("Loaded "..preset[1])
         end)
     end
-    label(page,"SESSION SLOTS",1,79,425,20,12,muted)
+    label(page,"SAVED CONFIGS",1,79,425,20,12,muted)
     local slots,buttons,index = {},{},1
     local name = field("SlotName","Config name",152,210)
     local save = action("SaveSlot","Save",218,152,102,true)
@@ -605,8 +607,58 @@ do
         buttons[i] = action("Slot"..i,"",(i-1)*146,105,138)
         listen(buttons[i],"Activated",function() selectSlot(i) report("Selected slot "..i) end)
     end
-    selectSlot(1)
+    -- Keep the local cache outside the menu so unloading the GUI does not erase it.
+    local prefix = "GW_Settings_v1_"
+    local function cache(n, slot)
+        LocalPlayer:SetAttribute(prefix.."Code"..n,slot.code)
+        LocalPlayer:SetAttribute(prefix.."Name"..n,slot.name)
+    end
+    local function restore(record)
+        for n=1,3 do
+            local item = record[tostring(n)]
+            if type(item)=="table" and type(item.name)=="string" and apply(item.code,true) then
+                slots[n] = item
+                cache(n,item)
+            end
+        end
+        local last = record.last
+        if slots[last] then
+            selectSlot(last)
+            apply(slots[last].code)
+            LocalPlayer:SetAttribute(prefix.."Last",last)
+            report("Restored slot "..last)
+        else
+            selectSlot(1)
+        end
+    end
+    local cached = {last=LocalPlayer:GetAttribute(prefix.."Last")}
+    for n=1,3 do
+        cached[tostring(n)] = {name=LocalPlayer:GetAttribute(prefix.."Name"..n),
+            code=LocalPlayer:GetAttribute(prefix.."Code"..n)}
+    end
+    restore(cached)
+    local storage = game:GetService("ReplicatedStorage")
+    local function endpoint()
+        return storage and storage:FindFirstChild("GW_Settings_v1")
+    end
+    local busy = false
+    local function request(remote,...)
+        busy = true
+        local ok, result = pcall(remote.InvokeServer,remote,...)
+        busy = false
+        if ok and type(result) == "table" then return result end
+    end
+    if not slots[index] and storage then
+        local remote = endpoint() or storage:WaitForChild("GW_Settings_v1", 2)
+        if remote then
+            local data = request(remote,"read")
+            if data then restore(data) else report("Cloud load failed. Local slots available.",true) end
+        else
+            report("Local slots only. Export before leaving.")
+        end
+    end
     listen(save,"Activated",function()
+        if busy then report("Saving. Please wait.") return end
         if slots[index] and (not pending or os.clock()>pending) then
             pending = os.clock()+4
             save.Text = "Replace?"
@@ -615,15 +667,29 @@ do
         end
         local title = name.Text:match("^%s*(.-)%s*$")
         if title == "" then title = "Slot "..index end
-        slots[index] = {name=title,code=snapshot()}
-        selectSlot(index)
-        report("Saved to session slot "..index)
+        if #title > 96 then report("Use a shorter config name.",true) return end
+        local n = index
+        local item = {name=title,code=snapshot()}
+        slots[n] = item
+        cache(n,item)
+        LocalPlayer:SetAttribute(prefix.."Last",n)
+        selectSlot(n)
+        local remote = endpoint()
+        if not remote then report("Saved locally. Export before leaving.") return end
+        report("Saving slot "..n.."...")
+        local result = request(remote,"save",n,title,item.code)
+        if result and result[tostring(n)] and result[tostring(n)].code == item.code then
+            report("Saved slot "..n.." across rejoins.")
+        else
+            report("Local save only. Retry or export before leaving.",true)
+        end
     end)
     listen(load,"Activated",function()
         if not slots[index] then report("This slot is empty.",true) return end
         selectSlot(index)
         apply(slots[index].code)
-        report("Loaded session slot "..index)
+        LocalPlayer:SetAttribute(prefix.."Last",index)
+        report("Loaded slot "..index)
     end)
     label(page,"CONFIG CODE",1,211,425,20,12,muted)
     local code = field("ConfigCode","Paste a config code or choose Export",237,430)
