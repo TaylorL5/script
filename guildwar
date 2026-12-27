@@ -58,8 +58,27 @@ local function listen(source, event, callback)
 end
 
 local rgb = Color3.fromRGB
-local ink, muted, mint = rgb(249,249,251), rgb(193,193,200), rgb(240,240,245)
-local panel, surface, dim = rgb(32,32,35), rgb(47,47,51), rgb(76,76,82)
+local ink, muted, mint = rgb(245,247,251), rgb(165,170,181), rgb(182,207,255)
+local panel, surface, dim = rgb(7,8,10), rgb(19,20,24), rgb(54,57,66)
+local tweens = game:GetService("TweenService")
+local function finishButton(item)
+    item.AutoButtonColor = false
+    local rim = Instance.new("UIStroke")
+    rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    rim.Color,rim.Transparency,rim.Thickness = rgb(170,185,214),0.86,1
+    rim.Parent = item
+    local hovering, animation = false,nil
+    local function feedback(alpha)
+        if not tweens then rim.Transparency=alpha return end
+        if animation then animation:Cancel() end
+        animation = tweens:Create(rim,TweenInfo.new(0.11,Enum.EasingStyle.Quad),{Transparency=alpha})
+        animation:Play()
+    end
+    listen(item,"MouseEnter",function() hovering=true feedback(0.48) end)
+    listen(item,"MouseLeave",function() hovering=false feedback(0.86) end)
+    listen(item,"MouseButton1Down",function() feedback(0.05) end)
+    listen(item,"MouseButton1Up",function() feedback(hovering and 0.48 or 0.86) end)
+end
 local function element(kind, parent, name, x, y, width, height, color, radius)
     local item = Instance.new(kind)
     item.Name = name
@@ -71,13 +90,14 @@ local function element(kind, parent, name, x, y, width, height, color, radius)
         item.Text = ""
         item.TextSize = 14
         item.TextColor3 = ink
-        item.Font = Enum.Font.GothamMedium
+        item.Font = Enum.Font.BuilderSansMedium
     end
     if radius then
         local corner = Instance.new("UICorner")
         corner.CornerRadius = UDim.new(0, radius)
         corner.Parent = item
     end
+    if kind=="TextButton" and name~="Watermark" and not name:match("Tab$") then finishButton(item) end
     item.Parent = parent
     return item
 end
@@ -91,7 +111,7 @@ end
 
 local brand = "Ts HUB"
 Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
-local menu = element("Frame", ScreenGui, "Menu", 14, 52, 620, 480, panel, 10)
+local menu = element("Frame", ScreenGui, "Menu", 14, 52, 644, 522, panel, 15)
 local scale = Instance.new("UIScale")
 scale.Parent = menu
 local function edge(parent)
@@ -104,7 +124,7 @@ local function edge(parent)
 end
 local function caption(parent,text,x,y,w,h,size)
     local t = label(parent,text,x,y,w,h,size,ink)
-    t.Font = Enum.Font.GothamBold
+    t.Font = Enum.Font.BuilderSansBold
     t.TextTruncate = Enum.TextTruncate.AtEnd
     return t
 end
@@ -181,46 +201,59 @@ local function emblem(parent,x,y)
     end
 end
 edge(menu)
-local sidebar = element("Frame",menu,"Workspace",0,0,158,480,rgb(37,37,40),10)
-element("Frame",sidebar,"Divider",157,0,1,480,dim)
-local plaque = element("Frame",sidebar,"Badge",12,15,35,35,surface,9)
+local sidebar = element("Frame",menu,"Workspace",0,0,174,522,rgb(11,12,15),15)
+element("Frame",sidebar,"Divider",173,0,1,522,rgb(35,37,43))
+local plaque = element("Frame",sidebar,"Badge",16,17,38,38,rgb(27,32,43),11)
 edge(plaque)
-emblem(plaque,4,4)
-caption(sidebar,brand,56,14,99,20,14)
-label(sidebar,"Client",56,34,98,16,11,muted)
-rule(sidebar,12,63,133)
-caption(sidebar,"WORKSPACE",14,74,128,20,10)
-local header = element("Frame",menu,"Drag",159,0,204,62)
-local heading = caption(header,"Home",15,7,188,26,20)
-local subtitle = label(header,"Player and session overview",15,33,188,19,11,muted)
-rule(menu,174,61,430)
-local search = element("TextBox",menu,"Search",367,14,152,34,surface,7)
-search.PlaceholderText = "Search features..."
+emblem(plaque,6,6)
+caption(sidebar,brand,64,16,105,22,18)
+label(sidebar,"Client",65,39,95,16,12,muted)
+rule(sidebar,16,69,141)
+for _,line in ipairs({{"WORKSPACE",78},{"EFFECTS",237},{"MANAGE",393}}) do
+    caption(sidebar,line[1],19,line[2],135,17,10).TextColor3 = rgb(136,143,159)
+end
+local header = element("Frame",menu,"Drag",175,0,215,72)
+local heading = caption(header,"Home",19,9,190,31,24)
+local subtitle = label(header,"Player and session overview",20,40,193,19,12,muted)
+rule(menu,194,69,430)
+local search = element("TextBox",menu,"Search",397,17,177,36,surface,10)
+search.PlaceholderText = "Search features"
 search.PlaceholderColor3 = muted
-search.Text,search.TextColor3,search.TextSize = "",ink,12
-search.Font = Enum.Font.GothamMedium
+search.Text,search.TextColor3,search.TextSize = "",ink,13
+search.Font = Enum.Font.BuilderSansMedium
 search.ClearTextOnFocus = true
 edge(search)
-emblem(menu,527,17)
-local close = element("TextButton",menu,"Minimize",564,13,40,36,surface,8)
+local close = element("TextButton",menu,"Minimize",586,17,38,36,surface,10)
 close.Text, close.TextSize = "−",22
-local reopen = element("TextButton",ScreenGui,"OpenHub",12,50,76,36,surface,9)
-reopen.Text,reopen.Visible = "Ts HUB",false
-local summary = label(menu,"",394,454,210,20,11,muted)
+local reopen = element("TextButton",ScreenGui,"OpenHub",12,80,76,36,surface,9)
+reopen.Text,reopen.Visible = brand,false
+rule(menu,194,481,430)
+local summary = label(menu,"",431,489,193,21,12,muted)
 summary.TextXAlignment = Enum.TextXAlignment.Right
-label(menu,"Right Shift to toggle   ·   Drag title",174,454,219,20,11,muted)
-local mark = element("TextButton",ScreenGui,"Watermark",14,8,454,32,panel,7)
+local keycap = element("TextLabel",menu,"ShiftHint",194,490,75,20,surface,5)
+keycap.Text,keycap.TextSize = "Right Shift",11
+label(menu,"Toggle menu",279,489,138,21,12,muted)
+local mark = element("TextButton",ScreenGui,"Watermark",14,8,306,66,rgb(6,7,9),13)
 mark.AutoButtonColor = false
 edge(mark)
 local markScale = Instance.new("UIScale")
 markScale.Parent = mark
-caption(mark,brand,11,0,90,32,12)
-element("Frame",mark,"Line",99,8,1,16,dim)
-local statsLine = label(mark,"",110,0,238,32,11,ink)
-local markClock = label(mark,"",355,0,60,32,12,ink)
-element("Frame",mark,"ClockLine",349,9,1,14,dim)
-statsLine.TextTruncate = Enum.TextTruncate.AtEnd
-emblem(mark,422,3)
+caption(mark,brand,15,4,91,26,14)
+local watermarkUser = caption(mark,"@"..LocalPlayer.Name,107,4,183,26,13)
+watermarkUser.TextXAlignment = Enum.TextXAlignment.Right
+rule(mark,14,32,278)
+local function metric(x,w)
+    local t = caption(mark,"—",x,36,w,25,14)
+    t.TextColor3 = rgb(111,233,166)
+    return t
+end
+local fpsText,pingText = metric(14,34),metric(83,34)
+label(mark,"FPS",48,37,28,24,10,muted)
+label(mark,"MS",118,37,23,24,10,muted)
+element("Frame",mark,"Divider",147,42,1,13,dim)
+local elapsedText = label(mark,"00:00:00",159,36,70,25,12,ink)
+local markClock = label(mark,"",228,36,64,25,12,muted)
+markClock.TextXAlignment = Enum.TextXAlignment.Right
 local refreshSession
 
 local pages, tabs = {}, {}
@@ -234,40 +267,87 @@ local modes = {
 }
 local mode = 1
 local danger = rgb(255,144,148)
-local unload = element("TextButton", menu, "SelfDestruct", 174, 403, 430, 50, rgb(61,32,44), 10)
+local unload = element("TextButton", menu, "SelfDestruct", 174, 403, 430, 50, rgb(43,18,24), 10)
 unload.TextColor3 = danger
 local armedAt
 local function disarm()
     armedAt = nil
     unload.Text = "Self Destruct"
-    unload.BackgroundColor3 = rgb(61,32,44)
+    unload.BackgroundColor3 = rgb(43,18,24)
 end
 disarm()
-local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers","Sounds"}
+local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers","Sounds","Friends"}
 local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
-    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects","Sound effects and volume"}
-local indicators = {}
+    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects","Sound effects and volume","Exclude players and bots"}
+local indicators,navNames,navIcons = {},{},{}
+local refreshFriends
+-- Small line icons drawn at native resolution, without external assets.
+local function navIcon(parent,index)
+    local parts = {}
+    local function line(x,y,w,h,angle,radius,outline)
+        local item = element("Frame",parent,"Glyph",x+14,y+9,w,h,muted,radius or 1)
+        item.Rotation=angle or 0
+        if outline then
+            item.BackgroundTransparency=1
+            local rim=Instance.new("UIStroke")
+            rim.Thickness=1.4
+            rim.Color=muted
+            rim.Parent=item
+            table.insert(parts,{rim,"Color"})
+        else table.insert(parts,{item,"BackgroundColor3"}) end
+    end
+    if index==6 then
+        for x=0,1 do for y=0,1 do line(1+x*8,1+y*8,6,6,0,2) end end
+    elseif index==1 then
+        line(2,2,12,12,0,6,true) line(7,0,2,5) line(7,11,2,5) line(0,7,5,2) line(11,7,5,2)
+    elseif index==2 then
+        line(5,1,6,6,0,3,true) line(2,10,12,5,0,3,true)
+    elseif index==10 then
+        line(1,2,5,5,0,3) line(8,2,5,5,0,3) line(0,9,7,5,0,3) line(8,9,7,5,0,3)
+    elseif index==3 then
+        line(0,3,16,10,0,5,true) line(6,6,4,4,0,2)
+    elseif index==4 then
+        line(2,2,11,11,45,2,true) line(6,6,3,3,45)
+    elseif index==8 then
+        line(0,5,12,2,-36) line(3,9,14,2,-36) line(9,12,7,2,-36)
+    elseif index==9 then
+        for n,h in ipairs({5,11,16,9,5}) do line(3*n-2,8-h/2,2,h) end
+    elseif index==5 then
+        line(1,4,14,10,0,2,true) line(2,1,6,3) line(4,8,8,2)
+    else
+        for n,x in ipairs({4,10,6}) do line(1,4*n-1,14,1) line(x,4*n-3,3,5) end
+    end
+    return function(color) for _,p in ipairs(parts) do p[1][p[2]]=color end end
+end
 local function selectPage(index)
     disarm()
     heading.Text,subtitle.Text = titles[index],descriptions[index]
     for i,button in ipairs(tabs) do
         pages[i].Visible = i == index
         indicators[i].Visible = i == index
-        button.BackgroundColor3 = i == index and rgb(65,65,70) or rgb(39,39,42)
-        button.TextColor3 = i == index and ink or muted
+        button.BackgroundColor3 = i == index and rgb(27,35,49) or rgb(11,12,15)
+        navNames[i].TextColor3 = i == index and ink or muted
+        navIcons[i](i==index and mint or muted)
     end
     unload.Visible = index == 7
+    if index==10 and refreshFriends then refreshFriends(1) end
 end
 for i,title in ipairs(titles) do
     local key = i == 3 and "Visual" or title
-    local y = 98+({1,2,3,4,7,0,8,5,6})[i]*35
-    local button = element("TextButton",sidebar,key.."Tab",10,y,137,32,surface,6)
-    edge(button)
-    button.TextSize,button.Text = 13,"       "..title
-    button.TextXAlignment = Enum.TextXAlignment.Left
-    indicators[i] = element("Frame",button,"Active",5,10,3,18,ink,2)
+    local y = ({132,165,256,289,414,99,447,322,355,198})[i]
+    local button = element("TextButton",sidebar,key.."Tab",10,y,153,32,surface,8)
+    button.AutoButtonColor=false
+    navNames[i]=label(button,title,40,0,110,32,14,muted)
+    navIcons[i]=navIcon(button,i)
+    indicators[i] = element("Frame",button,"Active",0,8,3,16,mint,2)
     tabs[i] = button
-    pages[i] = element("Frame",menu,key.."Page",174,72,430,382)
+    pages[i] = element("Frame",menu,key.."Page",194,85,430,382)
+    listen(button,"MouseEnter",function()
+        if not pages[i].Visible then button.BackgroundColor3=surface end
+    end)
+    listen(button,"MouseLeave",function()
+        if not pages[i].Visible then button.BackgroundColor3=rgb(11,12,15) end
+    end)
     listen(button,"Activated",function() selectPage(i) end)
 end
 local aimPage, targetPage, visualPage = pages[1], pages[2], pages[3]
@@ -276,7 +356,7 @@ unload.Parent = settings
 unload.Position = UDim2.fromOffset(0,329)
 local function section(parent, text, y)
     local item = caption(parent,text,2,y,425,20,11)
-    item.TextColor3 = muted
+    item.TextColor3 = rgb(156,166,183)
 end
 selectPage(6)
 do
@@ -288,11 +368,11 @@ do
         "home my player session fps ping account age walkspeed overview",
         "settings notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "bullet tracers tracer colors colours custom hex shot effects fade duration",
-        "sounds audio hit elimination kill death bullet sounds volume preview"}
+        "sounds audio hit elimination kill death bullet sounds volume preview","friends friend list ignore exclude bots"}
     listen(search,"FocusLost",function(enter)
         local q = search.Text:lower():match("^%s*(.-)%s*$")
         if q == "" then return end
-        for _,i in ipairs({6,1,2,3,4,5,7,8,9}) do
+        for _,i in ipairs({6,1,2,3,4,5,7,8,9,10}) do
             if titles[i]:lower() == q or terms[i]:find(q,1,true) then
                 selectPage(i)
                 search.Text = ""
@@ -306,14 +386,14 @@ do
     local name = LocalPlayer.DisplayName or LocalPlayer.Name
     local handle = "@"..LocalPlayer.Name
     local function avatar(parent,kind,x,y,w,h)
-        local image = element("ImageLabel",parent,kind,x,y,w,h,rgb(61,61,65),7)
+        local image = element("ImageLabel",parent,kind,x,y,w,h,rgb(29,31,37),7)
         image.Image = "rbxthumb://type="..kind.."&id="..LocalPlayer.UserId.."&w=420&h=420"
         image.ScaleType = Enum.ScaleType.Fit
     end
-    rule(sidebar,12,414,133)
-    avatar(sidebar,"AvatarHeadShot",10,429,36,36)
-    caption(sidebar,name,53,428,97,18,11)
-    label(sidebar,handle,53,446,97,17,10,muted).TextTruncate = Enum.TextTruncate.AtEnd
+    rule(sidebar,16,483,141)
+    avatar(sidebar,"AvatarHeadShot",14,487,30,30)
+    caption(sidebar,name,54,485,108,17,12)
+    label(sidebar,handle,54,501,108,16,11,muted).TextTruncate = Enum.TextTruncate.AtEnd
     local home = pages[6]
     local card = element("Frame",home,"MyPlayer",0,0,430,237,surface,10)
     edge(card)
@@ -321,14 +401,14 @@ do
     rule(card,14,36,402)
     avatar(card,"AvatarHeadShot",14,50,56,56)
     avatar(card,"Avatar",274,49,142,174)
-    caption(card,name,79,46,186,23,16)
+    caption(card,name,79,46,186,23,18)
     label(card,handle,79,70,185,17,12,muted).TextTruncate = Enum.TextTruncate.AtEnd
     element("Frame",card,"Online",80,97,6,6,rgb(135,236,200),3)
     label(card,"In game",92,90,140,19,11,rgb(162,239,217))
     rule(card,14,120,244)
     local function field(text,y,value)
-        label(card,text,14,y,106,26,12,muted)
-        local output = label(card,value,121,y,137,26,12,ink)
+        label(card,text,14,y,106,26,13,muted)
+        local output = label(card,value,121,y,137,26,13,ink)
         output.TextXAlignment = Enum.TextXAlignment.Right
         return output
     end
@@ -341,9 +421,9 @@ do
     rule(session,14,34,402)
     local values = {}
     for i,key in ipairs({"FPS","PING","SESSION","PLAYERS"}) do
-        local tile = element("Frame",session,key,12+(i-1)*103,46,97,71,rgb(63,63,68),7)
-        label(tile,key,9,6,80,19,10,muted)
-        values[i] = caption(tile,"—",9,30,82,30,16)
+        local tile = element("Frame",session,key,12+(i-1)*103,46,97,71,rgb(10,11,14),7)
+        label(tile,key,10,8,80,19,11,muted)
+        values[i] = caption(tile,"—",10,29,81,30,18)
         values[i].Name = key.."Value"
     end
     local seconds,window,frames = 0,0,0
@@ -360,7 +440,8 @@ do
         local rig = LocalPlayer.Character
         local human = rig and rig:FindFirstChildOfClass("Humanoid")
         speed.Text = human and human.WalkSpeed and string.format("%.1f studs/s",human.WalkSpeed) or "—"
-        statsLine.Text = fps.." fps  |  "..latency.."  |  "..handle
+        fpsText.Text,pingText.Text = fps,latency:gsub(" ms","")
+        elapsedText.Text = string.format("%02d:%02d:%02d",math.floor(seconds/3600),math.floor(seconds/60)%60,math.floor(seconds)%60)
         markClock.Text = os.date("%H:%M:%S")
     end
 end
@@ -375,7 +456,7 @@ local function setMode(index)
     chosen.Text = modes[index][1].." selected"
     disarm()
     for i, button in ipairs(choices) do
-        button.BackgroundColor3 = i == mode and rgb(70,70,76) or surface
+        button.BackgroundColor3 = i == mode and rgb(33,44,63) or surface
         button.TextColor3 = i == mode and mint or ink
         button.Text = (i == mode and "✓  " or "") .. modes[i][1]
     end
@@ -433,23 +514,23 @@ local placeKeys = function() end
 local function placeMark()
     local size = ScreenGui.AbsoluteSize
     if size.X <= 0 or size.Y <= 0 then return end
-    if docked then markX, markY = size.X-14-454*markScale.Scale, 8 end
-    markX = math.clamp(markX, 0, math.max(0, size.X - 454*markScale.Scale))
-    markY = math.clamp(markY, 0, math.max(0, size.Y - 32*markScale.Scale))
+    if docked then markX, markY = size.X-14-306*markScale.Scale, 8 end
+    markX = math.clamp(markX, 0, math.max(0, size.X - 306*markScale.Scale))
+    markY = math.clamp(markY, 0, math.max(0, size.Y - 66*markScale.Scale))
     mark.Position = UDim2.fromOffset(math.floor(markX), math.floor(markY))
 end
-local left, top = 14, 52
+local left, top = 14, 80
 local function layout()
     local size = ScreenGui.AbsoluteSize
     if size.X <= 0 or size.Y <= 0 then return end
-    markScale.Scale = math.clamp((size.X-28)/454,0.1,1)
+    markScale.Scale = math.clamp((size.X-28)/306,0.1,1)
     placeMark()
     placeKeys()
-    local barBottom = 14 + 32*markScale.Scale
-    local factor = math.clamp(math.min((size.X-12)/620, (size.Y-barBottom-6)/480), 0.1, 1)
+    local barBottom = 14 + 66*markScale.Scale
+    local factor = math.clamp(math.min((size.X-12)/644, (size.Y-barBottom-6)/522), 0.1, 1)
     scale.Scale = factor
-    left = math.clamp(left, 0, math.max(0, size.X-620*factor))
-    top = math.clamp(top, barBottom, math.max(barBottom, size.Y-480*factor))
+    left = math.clamp(left, 0, math.max(0, size.X-644*factor))
+    top = math.clamp(top, barBottom, math.max(barBottom, size.Y-522*factor))
     menu.Position = UDim2.fromOffset(left, top)
 end
 listen(ScreenGui, "Changed", function(key) if key == "AbsoluteSize" then layout() end end)
@@ -501,14 +582,16 @@ local function toggle(page, y, text, key, name, x, change)
     label(row, text, 14, 0, width-80, 52, 14, ink)
     local state = label(row, "", 314, 0, 40, 52, 12, muted)
     state.Visible = not x
-    local track = element("Frame", row, "Switch", width-62, 14, 48, 24, dim, 11)
-    local knob = element("Frame", track, "Knob", 3, 3, 18, 18, ink, 9)
+    state.TextXAlignment = Enum.TextXAlignment.Right
+    state.Position = UDim2.fromOffset(312,0)
+    local track = element("Frame", row, "Switch", width-59, 15, 43, 22, dim, 11)
+    local knob = element("Frame", track, "Knob", 3, 3, 16, 16, ink, 8)
     local function paint()
         local on = Config[key]
-        state.Text, state.TextColor3 = on and "ON" or "OFF", on and mint or muted
-        track.BackgroundColor3 = on and rgb(168,232,211) or dim
+        state.Text, state.TextColor3 = on and "On" or "Off", on and mint or muted
+        track.BackgroundColor3 = on and mint or dim
         knob.BackgroundColor3 = on and panel or muted
-        knob.Position = UDim2.fromOffset(on and 27 or 3, 3)
+        knob.Position = UDim2.fromOffset(on and 24 or 3, 3)
     end
     listen(row, "Activated", function()
         Config[key] = not Config[key]
@@ -623,10 +706,10 @@ do
     placeKeys = function()
         local size = ScreenGui.AbsoluteSize
         if size.X <= 0 or size.Y <= 0 then return end
-        local k = math.clamp(math.min((size.X-20)/246,(size.Y-58)/181),0.1,1)
+        local k = math.clamp(math.min((size.X-20)/246,(size.Y-90)/181),0.1,1)
         keyScale.Scale = k
         local x = math.clamp(px or size.X-14-246*k,0,math.max(0,size.X-246*k))
-        local y = math.clamp(py or 52,0,math.max(0,size.Y-181*k))
+        local y = math.clamp(py or 84,0,math.max(0,size.Y-181*k))
         list.Position = UDim2.fromOffset(x,y)
     end
     placeKeys()
@@ -857,7 +940,7 @@ do
     section(page,"COLOUR",92)
     local hex = element("TextBox",page,"TracerHex",0,164,168,40,surface,8)
     hex.ClearTextOnFocus = false
-    hex.TextColor3,hex.TextSize,hex.Font = ink,15,Enum.Font.GothamMedium
+    hex.TextColor3,hex.TextSize,hex.Font = ink,15,Enum.Font.BuilderSansMedium
     hex.PlaceholderText = "#RRGGBB"
     local apply = element("TextButton",page,"ApplyHex",178,164,88,40,mint,8)
     apply.Text,apply.TextColor3 = "Apply",panel
@@ -1120,7 +1203,7 @@ do
         box.Text, box.PlaceholderText = "",placeholder
         box.TextColor3,box.PlaceholderColor3 = ink,muted
         box.ClearTextOnFocus,box.MultiLine = false,false
-        box.Font,box.TextSize = Enum.Font.GothamMedium,14
+        box.Font,box.TextSize = Enum.Font.BuilderSansMedium,14
         return box
     end
     local feedback = label(page,"Save a slot to restore it on reload.",1,342,429,35,13,muted)
@@ -1156,7 +1239,7 @@ do
         for i,b in ipairs(buttons) do
             b.Text = slots[i] and slots[i].name or "Slot "..i
             b.TextTruncate = Enum.TextTruncate.AtEnd
-            b.BackgroundColor3 = i == n and rgb(70,70,76) or surface
+            b.BackgroundColor3 = i == n and rgb(33,44,63) or surface
             b.TextColor3 = i == n and mint or muted
         end
     end
@@ -1364,13 +1447,13 @@ local function createVisual(player, label)
     tag.Parent = ScreenGui.Parent
     local name = element("TextLabel",tag,"Name",0,0,112,16,nil)
     name.Text = label
-    name.Font = Enum.Font.GothamBold
+    name.Font = Enum.Font.BuilderSansBold
     name.TextSize = 11
     name.TextStrokeTransparency = 0.28
     name.TextTruncate = Enum.TextTruncate.AtEnd
     local track = element("Frame",tag,"HealthTrack",22,18,68,9,rgb(7,7,9),3)
     local icon = element("TextLabel",track,"Plus",0,-1,10,10,nil)
-    icon.Text,icon.TextSize,icon.Font = "+",10,Enum.Font.GothamBold
+    icon.Text,icon.TextSize,icon.Font = "+",10,Enum.Font.BuilderSansBold
     local rail = element("Frame",track,"Rail",11,2,55,5,rgb(47,44,48),2)
     local bar = element("Frame",rail,"HealthFill",0,0,55,5,ink,2)
     local armorRail = element("Frame",track,"ArmorRail",11,8,55,3,rgb(24,47,71),1)
@@ -1477,6 +1560,113 @@ end
 
 -- Track humanoids as rigs stream in and out, including NPCs outside Players.
 local tracked = {}
+-- Player identity survives character respawns. NPC choices belong to one model only.
+local marked = setmetatable({}, {__mode="k"})
+local function isFriend(model,player)
+    return marked[player or model] == true or marked[model] == true
+end
+local updateFriends
+do
+    local page = pages[10]
+    local filter = element("TextBox",page,"FriendSearch",0,0,270,38,surface,9)
+    filter.Font,filter.TextSize = Enum.Font.BuilderSansMedium,14
+    filter.Text,filter.PlaceholderText = "","Find a player or bot"
+    filter.TextColor3,filter.PlaceholderColor3 = ink,muted
+    filter.ClearTextOnFocus=false
+    edge(filter)
+    local only = element("TextButton",page,"FriendsOnly",280,0,150,38,surface,9)
+    local rows,ids = {},setmetatable({},{__mode="k"})
+    local serial,first,elapsed = 0,1,0
+    local onlyMarked=false
+    local empty = label(page,"No matching characters",0,142,430,50,15,muted)
+    empty.TextXAlignment = Enum.TextXAlignment.Center
+    local prev = element("TextButton",page,"FriendPrevious",0,326,70,32,surface,8)
+    local nextPage = element("TextButton",page,"FriendNext",360,326,70,32,surface,8)
+    prev.Text, nextPage.Text = "Back","Next"
+    local counter = label(page,"",76,326,278,32,13,muted)
+    counter.TextXAlignment = Enum.TextXAlignment.Center
+    label(page,"Aim skips friends. Bot choices last until that bot despawns.",1,362,430,20,12,muted)
+    local function identity(obj)
+        if not ids[obj] then serial=serial+1 ids[obj]=serial end
+        return ids[obj]
+    end
+    for i=1,5 do
+        local row = element("Frame",page,"FriendRow"..i,0,49+(i-1)*55,430,49,surface,9)
+        local title = caption(row,"",14,4,284,22,15)
+        local detail = label(row,"",14,25,284,19,12,muted)
+        detail.TextTruncate=Enum.TextTruncate.AtEnd
+        local button = element("TextButton",row,"FriendToggle"..i,310,8,109,33,panel,8)
+        local slot = {row=row,title=title,detail=detail,button=button}
+        rows[i]=slot
+        listen(button,"Activated",function()
+            local e=slot.entry
+            if not e then return end
+            local key=e.player or e.model
+            local on=not isFriend(e.model,e.player)
+            if e.model then marked[e.model]=nil end
+            marked[key]=on or nil
+            notify(e.title..(on and " added to Friends" or " removed from Friends"),nil,"friends")
+            refreshFriends(0)
+        end)
+    end
+    local total=0
+    refreshFriends=function(reset)
+        if reset==1 then first=1 end
+        local entries,seen = {},{}
+        local query = filter.Text:lower():match("^%s*(.-)%s*$")
+        local function add(model,player)
+            if player==LocalPlayer or (model and model==LocalPlayer.Character) then return end
+            local key=player or model
+            if not key or seen[key] then return end
+            seen[key]=true
+            local id=identity(key)
+            local friend=isFriend(model,player)
+            if onlyMarked and not friend then return end
+            local title=player and (player.DisplayName or player.Name) or model.Name
+            local detail=player and ("Player   ·   @"..player.Name) or ("Bot   ·   #"..id)
+            local root=model and (part(model,"HumanoidRootPart") or part(model,"Torso") or part(model,"Head") or model.PrimaryPart)
+            local cam=workspace.CurrentCamera
+            if root and cam then detail=detail.."   ·   "..math.floor((cam.CFrame.Position-root.Position).Magnitude+0.5).." studs" end
+            if query~="" and not (title.." "..detail):lower():find(query,1,true) then return end
+            table.insert(entries,{model=model,player=player,id=id,title=title,detail=detail,friend=friend})
+        end
+        for _,player in ipairs(Players:GetPlayers()) do add(player.Character,player) end
+        for human in pairs(tracked) do
+            local model=human.Parent
+            if model and model:IsA("Model") then add(model,Players:GetPlayerFromCharacter(model)) end
+        end
+        table.sort(entries,function(a,b) return a.id<b.id end)
+        total=#entries
+        first=math.clamp(first,1,1+5*math.floor(math.max(0,total-1)/5))
+        empty.Visible=total==0
+        only.Text=onlyMarked and "Friends only" or "All characters"
+        only.BackgroundColor3=onlyMarked and rgb(32,47,68) or surface
+        for i,slot in ipairs(rows) do
+            local e=entries[first+i-1]
+            slot.entry=e
+            slot.row.Visible=e~=nil
+            if e then
+                slot.title.Text,slot.detail.Text=e.title,e.detail
+                slot.button.Text=e.friend and "✓  Friend" or "+  Add"
+                slot.button.BackgroundColor3=e.friend and mint or rgb(33,35,42)
+                slot.button.TextColor3=e.friend and panel or ink
+            end
+        end
+        prev.Visible,nextPage.Visible=first>1,first+4<total
+        counter.Text=total==0 and "0 results" or (first.." – "..math.min(first+4,total).."  of  "..total)
+    end
+    listen(prev,"Activated",function() first=first-5 refreshFriends(0) end)
+    listen(nextPage,"Activated",function() first=first+5 refreshFriends(0) end)
+    listen(only,"Activated",function() onlyMarked=not onlyMarked refreshFriends(1) end)
+    listen(filter,"Changed",function(key) if key=="Text" then refreshFriends(1) end end)
+    updateFriends=function(dt)
+        if menu.Visible and page.Visible then
+            elapsed=elapsed+dt
+            if elapsed>=0.5 then elapsed=0 refreshFriends(0) end
+        end
+    end
+end
+
 local function track(item)
     if item:IsA("Humanoid") then tracked[item] = true end
 end
@@ -1831,6 +2021,7 @@ local appliedRevision = 0
 local previousMode
 local function render(dt)
     refreshSession(dt)
+    updateFriends(dt)
     refreshNotices(dt)
     updateTraces(dt)
     updateSounds(dt)
@@ -1863,7 +2054,7 @@ local function render(dt)
     end
     local aiming = held and assistThisHold and camera and own and own.Health > 0
     local raw = camera and camera.CFrame
-    if not aiming or camera ~= lastCamera then
+    if not aiming or camera ~= lastCamera or (locked and isFriend(locked,Players:GetPlayerFromCharacter(locked))) then
         locked, lockedPart, lastView, lastRaw = nil, nil, nil, nil
         edgeTime, lostTime = 0, 0
     end
@@ -1912,7 +2103,7 @@ local function render(dt)
                             seen[model] = true
                             updateVisual(model, body, humanoid, label, player)
                         end
-                        if aiming and not unavailable(model, humanoid, player) then
+                        if aiming and not isFriend(model,player) and not unavailable(model, humanoid, player) then
                             checkingAim = locked == nil or locked == model
                             local anchor, d, grace, point = pickPart(camera, center, model, head, body, dt, distance)
                             checkingAim = false
