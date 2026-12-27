@@ -1,4 +1,4 @@
--- START Guild Wars Hub
+-- START Ts HUB
 -- Requires Roblox client APIs
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -34,6 +34,8 @@ local Config = {
 -- STATE
 local LocalPlayer = Players.LocalPlayer
 local focused = true
+Config.Watermark = LocalPlayer:GetAttribute("GW_ShowMark") ~= false
+Config.KeyList = LocalPlayer:GetAttribute("GW_ShowKeys") ~= false
 
 -- CLEAN CUSTOMIZABLE GUI
 local ScreenGui = Instance.new("ScreenGui")
@@ -47,7 +49,7 @@ local connections = {}
 local function listen(source, event, callback)
     local ok, signal = pcall(function() return source[event] end)
     if not ok or not signal then
-        warn("Guild Wars Hub: missing event " .. event .. " on " .. tostring(source))
+        warn("Ts HUB: missing event " .. event .. " on " .. tostring(source))
         return
     end
     local connection = signal:Connect(callback)
@@ -86,7 +88,8 @@ local function label(parent, text, x, y, w, h, size, color)
     return item
 end
 
-local brand = "Ukn0wn Cz"
+local brand = "Ts HUB"
+Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
 local menu = element("Frame", ScreenGui, "Menu", 14, 52, 620, 480, panel, 10)
 local scale = Instance.new("UIScale")
 scale.Parent = menu
@@ -104,6 +107,63 @@ local function caption(parent,text,x,y,w,h,size)
     t.TextTruncate = Enum.TextTruncate.AtEnd
     return t
 end
+-- Two reusable notices. Repeated changes to one control replace its prior notice.
+local notify, refreshNotices
+do
+    local host = element("Frame",ScreenGui,"Notifications",12,0,292,124)
+    host.Position = UDim2.new(0,12,1,-48)
+    host.AnchorPoint = Vector2.new(0,1)
+    host.ZIndex = 8
+    local fit = Instance.new("UIScale")
+    fit.Parent = host
+    local cards, queue = {}, {}
+    for i=1,2 do
+        local card = element("Frame",host,"Notice"..i,0,124-62*i,292,56,panel,9)
+        card.Visible = false
+        edge(card)
+        local title = caption(card,brand,12,4,268,16,11,ink)
+        local body = label(card,"",12,19,268,32,12,ink)
+        body.TextWrapped = true
+        local line = element("Frame",card,"TimeLeft",10,53,272,2,ink,1)
+        cards[i] = {box=card,title=title,body=body,line=line}
+    end
+    refreshNotices = function(dt)
+        if not Config.Notifications then queue = {} end
+        host.Visible = #queue > 0
+        if not host.Visible then return end
+        local size = ScreenGui.AbsoluteSize
+        fit.Scale = math.clamp(math.min((size.X-24)/292,(size.Y-60)/124),0.1,1)
+        for i=#queue,1,-1 do
+            local n = queue[i]
+            n.left = n.left-dt
+            if n.left<=0 then table.remove(queue,i) end
+        end
+        for i,c in ipairs(cards) do
+            local n = queue[i]
+            c.box.Visible = n~=nil
+            if n then
+                c.body.Text = n.text
+                c.title.TextColor3 = n.colour
+                c.line.BackgroundColor3 = n.colour
+                c.line.Size = UDim2.fromOffset(272*n.left/n.duration,2)
+                c.box.Position = UDim2.fromOffset(math.floor(16*math.max(0,1-n.left/0.18)),124-62*i)
+            end
+        end
+    end
+    notify = function(text,kind,key)
+        if not Config.Notifications then refreshNotices(0) return end
+        local duration = kind=="warning" and 4 or 2.6
+        local colour = kind=="warning" and rgb(255,160,146) or kind=="off" and muted or rgb(155,235,210)
+        if key then
+            for i=#queue,1,-1 do if queue[i].key==key then table.remove(queue,i) end end
+        end
+        table.insert(queue,1,{text=text,key=key,colour=colour,left=duration,duration=duration})
+        if #queue>2 then table.remove(queue) end
+        refreshNotices(0)
+    end
+    notify("Ready. Press Right Shift to toggle the menu.",nil,"ready")
+end
+
 local function rule(parent,x,y,w)
     element("Frame",parent,"Divider",x,y,w,1,dim)
 end
@@ -126,7 +186,7 @@ local plaque = element("Frame",sidebar,"Badge",12,15,35,35,surface,9)
 edge(plaque)
 emblem(plaque,4,4)
 caption(sidebar,brand,56,14,99,20,14)
-label(sidebar,"Guild Wars",56,34,98,16,11,muted)
+label(sidebar,"Client",56,34,98,16,11,muted)
 rule(sidebar,12,63,133)
 caption(sidebar,"WORKSPACE",14,74,128,20,10)
 local header = element("Frame",menu,"Drag",159,0,204,62)
@@ -143,8 +203,8 @@ edge(search)
 emblem(menu,527,17)
 local close = element("TextButton",menu,"Minimize",564,13,40,36,surface,8)
 close.Text, close.TextSize = "−",22
-local reopen = element("TextButton",ScreenGui,"OpenHub",12,50,54,36,surface,9)
-reopen.Text,reopen.Visible = "GW",false
+local reopen = element("TextButton",ScreenGui,"OpenHub",12,50,76,36,surface,9)
+reopen.Text,reopen.Visible = "Ts HUB",false
 local summary = label(menu,"",394,454,210,20,11,muted)
 summary.TextXAlignment = Enum.TextXAlignment.Right
 label(menu,"Right Shift to toggle   ·   Drag title",174,454,219,20,11,muted)
@@ -182,9 +242,9 @@ local function disarm()
     unload.BackgroundColor3 = rgb(61,32,44)
 end
 disarm()
-local titles = {"Aim","Target","Visuals","Style","Configs","Home"}
+local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings"}
 local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
-    "Colours and appearance","Presets and saved settings","Player and session overview"}
+    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts"}
 local indicators = {}
 local function selectPage(index)
     disarm()
@@ -195,11 +255,11 @@ local function selectPage(index)
         button.BackgroundColor3 = i == index and rgb(65,65,70) or rgb(39,39,42)
         button.TextColor3 = i == index and ink or muted
     end
-    unload.Visible = index == 2
+    unload.Visible = index == 7
 end
 for i,title in ipairs(titles) do
     local key = i == 3 and "Visual" or title
-    local y = 100+(i%6)*43
+    local y = 100+(i==7 and 6 or i%6)*44
     local button = element("TextButton",sidebar,key.."Tab",10,y,137,38,surface,6)
     edge(button)
     button.TextSize,button.Text = 13,"       "..title
@@ -210,19 +270,26 @@ for i,title in ipairs(titles) do
     listen(button,"Activated",function() selectPage(i) end)
 end
 local aimPage, targetPage, visualPage = pages[1], pages[2], pages[3]
-local stylePage = pages[4]
+local stylePage, settings = pages[4], pages[7]
+unload.Parent = settings
+unload.Position = UDim2.fromOffset(0,329)
+local function section(parent, text, y)
+    local item = caption(parent,text,2,y,425,20,11)
+    item.TextColor3 = muted
+end
 selectPage(6)
 do
-    local terms = {"aim assist smoothing distance team check chance camera fov radius aim fov radius",
-        "target body head chest pelvis arm leg auto self destruct unload",
-        "visuals esp players bots boxes names health bars skeletons visibility check",
-        "style glow colours colors circle compact match skeleton",
+    local terms = {"aim assist smoothing distance team check chance aim fov radius",
+        "target body head chest pelvis arm leg auto",
+        "visuals esp players bots boxes names health bars skeletons visibility check fov circle",
+        "style glow colours colors compact match skeleton",
         "configs presets slots session save load import export code",
-        "home my player session fps ping account age walkspeed overview"}
+        "home my player session fps ping account age walkspeed overview",
+        "settings notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload"}
     listen(search,"FocusLost",function(enter)
         local q = search.Text:lower():match("^%s*(.-)%s*$")
         if q == "" then return end
-        for _,i in ipairs({6,1,2,3,4,5}) do
+        for _,i in ipairs({6,1,2,3,4,5,7}) do
             if titles[i]:lower() == q or terms[i]:find(q,1,true) then
                 selectPage(i)
                 search.Text = ""
@@ -245,7 +312,7 @@ do
     caption(sidebar,name,53,428,97,18,11)
     label(sidebar,handle,53,446,97,17,10,muted).TextTruncate = Enum.TextTruncate.AtEnd
     local home = pages[6]
-    local card = element("Frame",home,"MyPlayer",0,0,430,237,surface,8)
+    local card = element("Frame",home,"MyPlayer",0,0,430,237,surface,10)
     edge(card)
     caption(card,"MY PLAYER",14,5,250,28,12)
     rule(card,14,36,402)
@@ -294,12 +361,15 @@ do
         markClock.Text = os.date("%H:%M:%S")
     end
 end
-label(targetPage, "AIM POINT", 2, 0, 420, 24, 13, muted)
+section(targetPage,"AIM POINT",0)
 local choices = {}
-local hint = label(targetPage, "", 2, 270, 426, 52, 15, muted)
+local detail = element("Frame",targetPage,"Selection",0,281,430,96,surface,10)
+local chosen = caption(detail,"Auto",16,9,390,23,15)
+local hint = label(detail, "", 16,32,398,52,14,muted)
 hint.TextWrapped = true
 local function setMode(index)
     mode = index
+    chosen.Text = modes[index][1].." selected"
     disarm()
     for i, button in ipairs(choices) do
         button.BackgroundColor3 = i == mode and rgb(70,70,76) or surface
@@ -314,7 +384,7 @@ for i, option in ipairs(modes) do
         33 + math.floor((i-1)/2)*60, 210, 51, surface, 10)
     button.TextSize = 16
     choices[i] = button
-    listen(button, "Activated", function() setMode(i) end)
+    listen(button, "Activated", function() setMode(i) notify("Aim point • "..modes[i][1],nil,"mode") end)
 end
 setMode(1)
 
@@ -352,13 +422,15 @@ end)
 listen(close, "Activated", toggleMenu)
 listen(reopen, "Activated", toggleMenu)
 listen(UserInputService, "InputBegan", function(input, processed)
-    if not processed and input.KeyCode == Enum.KeyCode.RightShift then toggleMenu() end
+    if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode == Enum.KeyCode.RightShift then toggleMenu() end
 end)
 
-local markX, markY = 14, 8
+local markX, markY, docked = 14, 8, true
+local placeKeys = function() end
 local function placeMark()
     local size = ScreenGui.AbsoluteSize
     if size.X <= 0 or size.Y <= 0 then return end
+    if docked then markX, markY = size.X-14-454*markScale.Scale, 8 end
     markX = math.clamp(markX, 0, math.max(0, size.X - 454*markScale.Scale))
     markY = math.clamp(markY, 0, math.max(0, size.Y - 32*markScale.Scale))
     mark.Position = UDim2.fromOffset(math.floor(markX), math.floor(markY))
@@ -369,6 +441,7 @@ local function layout()
     if size.X <= 0 or size.Y <= 0 then return end
     markScale.Scale = math.clamp((size.X-28)/454,0.1,1)
     placeMark()
+    placeKeys()
     local barBottom = 14 + 32*markScale.Scale
     local factor = math.clamp(math.min((size.X-12)/620, (size.Y-barBottom-6)/480), 0.1, 1)
     scale.Scale = factor
@@ -393,6 +466,7 @@ draggable(mark, function(origin)
     return function(pos)
         local dx, dy = pos.X-startX, pos.Y-startY
         if not markMoved and dx*dx + dy*dy < 36 then return end
+        docked = false
         markMoved = true
         markX, markY = x+dx, y+dy
         placeMark()
@@ -418,30 +492,37 @@ listen(UserInputService, "InputEnded", function(input)
 end)
 
 local refreshers = {}
-local function toggle(page, y, text, key, name)
-    local row = element("TextButton", page, name, 0, y, 430, 52, surface, 10)
-    label(row, text, 18, 0, 270, 52, 16, ink)
+local function toggle(page, y, text, key, name, x, change)
+    local width = x and 210 or 430
+    local row = element("TextButton", page, name, x or 0, y, width, 52, surface, 10)
+    label(row, text, 14, 0, width-80, 52, 14, ink)
     local state = label(row, "", 314, 0, 40, 52, 12, muted)
-    local track = element("Frame", row, "Switch", 364, 14, 48, 24, dim, 11)
+    state.Visible = not x
+    local track = element("Frame", row, "Switch", width-62, 14, 48, 24, dim, 11)
     local knob = element("Frame", track, "Knob", 3, 3, 18, 18, ink, 9)
     local function paint()
         local on = Config[key]
         state.Text, state.TextColor3 = on and "ON" or "OFF", on and mint or muted
-        track.BackgroundColor3 = on and mint or dim
+        track.BackgroundColor3 = on and rgb(168,232,211) or dim
         knob.BackgroundColor3 = on and panel or muted
         knob.Position = UDim2.fromOffset(on and 27 or 3, 3)
     end
-    listen(row, "Activated", function() Config[key] = not Config[key] paint() end)
+    listen(row, "Activated", function()
+        Config[key] = not Config[key]
+        paint()
+        if change then change() end
+        notify(text .. (Config[key] and " on" or " off"), not Config[key] and "off",key)
+    end)
     table.insert(refreshers, paint)
     paint()
 end
 
-local function slider(y, text, key, low, high, precision, format)
-    local row = element("Frame", aimPage, key .. "Container", 0, y, 430, 48, surface, 10)
-    label(row, text, 18, 0, 240, 24, 16, ink)
-    local value = label(row, "", 267, 0, 145, 24, 15, mint)
+local function slider(y, text, key, low, high, precision, format, parent)
+    local row = element("Frame", parent or aimPage, key .. "Container", 0, y, 430, 58, surface, 10)
+    label(row, text, 16, 4, 240, 24, 14, ink)
+    local value = label(row, "", 267, 4, 145, 24, 14, mint)
     value.TextXAlignment = Enum.TextXAlignment.Right
-    local track = element("Frame", row, "Track", 20, 32, 390, 5, dim, 3)
+    local track = element("Frame", row, "Track", 20, 39, 390, 5, dim, 3)
     local fill = element("Frame", track, "Fill", 0, 0, 0, 5, mint, 3)
     local knob = element("Frame", fill, "Knob", 0, 0, 15, 15, ink, 8)
     knob.Position = UDim2.new(1, -7, 0, -5)
@@ -460,23 +541,126 @@ local function slider(y, text, key, low, high, precision, format)
     paint()
 end
 
-toggle(aimPage, 0, "Aim assist", "AimEnabled", "TglAim")
-toggle(aimPage, 60, "Team check", "TeamCheck", "TglTeam")
-slider(120, "Smoothing", "Smoothing", 50, 400, 1, "%.0f ms")
-slider(173, "Max distance", "MaxDistance", 50, 500, 1, "%.0f studs")
-slider(226, "Aim FOV radius", "FovRadius", 30, 400, 1, "%.0f px")
-slider(279, "Camera FOV", "CameraFov", 0, 120, 1, "%.0f°")
-slider(332, "Assist chance per press", "HitChance", 0, 100, 1, "%.0f%%")
-toggle(visualPage, 0, "Player & bot ESP", "EspEnabled", "TglEsp")
-toggle(visualPage, 55, "Boxes", "ShowBoxESP", "TglBox")
-toggle(visualPage, 110, "Names", "ShowName", "TglName")
-toggle(visualPage, 165, "Health bars", "ShowHealthBar", "TglHealth")
-toggle(visualPage, 220, "Skeletons", "Skeleton", "TglSkeleton")
-toggle(visualPage, 275, "Visibility check", "VisibleOnly", "TglVisible")
-toggle(visualPage, 330, "3D boxes", "Box3D", "Tgl3D")
-toggle(stylePage, 0, "Glow", "Glow", "TglGlow")
+section(aimPage,"ASSIST",0)
+toggle(aimPage,26,"Aim assist","AimEnabled","TglAim",0)
+toggle(aimPage,26,"Team check","TeamCheck","TglTeam",220)
+section(aimPage,"TRACKING",92)
+slider(118,"Smoothing","Smoothing",50,400,1,"%.0f ms")
+slider(185,"Max distance","MaxDistance",50,500,1,"%.0f studs")
+slider(252,"Aim FOV radius","FovRadius",30,400,1,"%.0f px")
+slider(319,"Assist chance per press","HitChance",0,100,1,"%.0f%%")
+section(visualPage,"VISIBILITY",0)
+toggle(visualPage,26,"Player & bot ESP","EspEnabled","TglEsp")
+toggle(visualPage,88,"Visibility check","VisibleOnly","TglVisible")
+section(visualPage,"OVERLAYS",158)
+toggle(visualPage,184,"Boxes","ShowBoxESP","TglBox",0)
+toggle(visualPage,184,"3D boxes","Box3D","Tgl3D",220)
+toggle(visualPage,246,"Names","ShowName","TglName",0)
+toggle(visualPage,246,"Health bars","ShowHealthBar","TglHealth",220)
+toggle(visualPage,308,"Skeletons","Skeleton","TglSkeleton",0)
+toggle(visualPage,308,"FOV circle","ShowFov","TglFov",220)
+section(stylePage,"GLOW",0)
+toggle(stylePage,26,"Character glow","Glow","TglGlow")
+section(stylePage,"LINE STYLE",160)
 
-toggle(stylePage, 130, "Show FOV circle", "ShowFov", "TglFov")
+section(settings,"ON-SCREEN DISPLAY",0)
+toggle(settings,26,"Watermark","Watermark","TglMark",0,function()
+    LocalPlayer:SetAttribute("GW_ShowMark",Config.Watermark)
+    docked = true
+    placeMark()
+    mark.Visible = Config.Watermark
+end)
+mark.Visible = Config.Watermark
+toggle(settings,26,"Keybinds","KeyList","TglKeys",220,function()
+    LocalPlayer:SetAttribute("GW_ShowKeys",Config.KeyList)
+end)
+toggle(settings,86,"Notifications","Notifications","TglNotifications",nil,function()
+    LocalPlayer:SetAttribute("TsHubNotify",Config.Notifications)
+end)
+slider(146,"Camera FOV","CameraFov",0,120,1,"%.0f°",settings)
+section(settings,"SHORTCUTS",209)
+local guide = element("Frame",settings,"Shortcuts",0,231,430,60,surface,9)
+label(guide,"Right Shift   Menu       Right click   Hold aim",14,2,406,26,13,ink)
+label(guide,"F4   Keybinds     F6   ESP     F7   Glow     F8   Skeletons",14,30,406,26,13,ink)
+
+label(settings,"Self Destruct closes the hub until you reload it.",2,298,428,24,13,muted)
+
+local updateKeys
+do
+    local list = element("Frame",ScreenGui,"KeybindList",0,0,246,181,panel,9)
+    list.ZIndex = 1
+    list.Visible = Config.KeyList
+    edge(list)
+    local keyScale = Instance.new("UIScale")
+    keyScale.Parent = list
+    local grip = element("Frame",list,"KeyGrip",0,0,246,34)
+    caption(grip,"KEYBINDS",12,0,140,34,11)
+    local hide = element("TextButton",list,"HideKeys",199,5,37,24,surface,6)
+    hide.Text,hide.TextSize = "F4",11
+    rule(list,12,34,222)
+    local states = {}
+    local green = rgb(154,235,205)
+    for i,row in ipairs({{"Menu","R Shift"},{"Aim assist",UserInputService.TouchEnabled and "Aim / RMB" or "RMB"},{"ESP","F6"},{"Glow","F7"},{"Skeletons","F8"}}) do
+        local y = 41+(i-1)*27
+        label(list,row[1],12,y,79,23,12,ink)
+        local cap = element("TextLabel",list,"Binding",92,y,70,22,surface,5)
+        cap.Text,cap.TextSize = row[2],11
+        states[i] = label(list,"",166,y,68,22,11,muted)
+        states[i].Name = "KeyState"..i
+        states[i].TextXAlignment = Enum.TextXAlignment.Right
+    end
+    local function state(i,text,on)
+        local out = states[i]
+        if out.Text ~= text then
+            out.Text = text
+            out.TextColor3 = on and green or muted
+        end
+    end
+    local px,py
+    placeKeys = function()
+        local size = ScreenGui.AbsoluteSize
+        if size.X <= 0 or size.Y <= 0 then return end
+        local k = math.clamp(math.min((size.X-20)/246,(size.Y-58)/181),0.1,1)
+        keyScale.Scale = k
+        local x = math.clamp(px or size.X-14-246*k,0,math.max(0,size.X-246*k))
+        local y = math.clamp(py or 52,0,math.max(0,size.Y-181*k))
+        list.Position = UDim2.fromOffset(x,y)
+    end
+    placeKeys()
+    draggable(grip,function(origin)
+        local x,y = list.AbsolutePosition.X-ScreenGui.AbsolutePosition.X,list.AbsolutePosition.Y-ScreenGui.AbsolutePosition.Y
+        return function(pos)
+            px,py = x+pos.X-origin.X,y+pos.Y-origin.Y
+            placeKeys()
+        end
+    end)
+    local function flip(key)
+        Config[key] = not Config[key]
+        local names = {KeyList="Keybinds",EspEnabled="ESP",Glow="Glow",Skeleton="Skeletons"}
+        notify(names[key] .. (Config[key] and " on" or " off"),not Config[key] and "off",key)
+        if key=="KeyList" then LocalPlayer:SetAttribute("GW_ShowKeys",Config.KeyList) end
+        for _, refresh in ipairs(refreshers) do refresh() end
+    end
+    listen(hide,"Activated",function() flip("KeyList") end)
+    local hotkeys = {[Enum.KeyCode.F4]="KeyList",[Enum.KeyCode.F6]="EspEnabled",
+        [Enum.KeyCode.F7]="Glow",[Enum.KeyCode.F8]="Skeleton"}
+    listen(UserInputService,"InputBegan",function(input,processed)
+        if processed or UserInputService:GetFocusedTextBox() then return end
+        local key = hotkeys[input.KeyCode]
+        if key then flip(key) end
+    end)
+    updateKeys = function(held,tracking,manual)
+        list.Visible = Config.KeyList
+        if not Config.KeyList then return end
+        state(1,menu.Visible and "Open" or "Closed",menu.Visible)
+        state(2,not Config.AimEnabled and "Off" or tracking and "Tracking" or manual and "Manual" or held and "Held" or "Ready",tracking)
+        state(3,Config.EspEnabled and "On" or "Off",Config.EspEnabled)
+        for i=4,5 do
+            local on = Config[i==4 and "Glow" or "Skeleton"]
+            state(i,not on and "Off" or Config.EspEnabled and "On" or "Paused",on and Config.EspEnabled)
+        end
+    end
+end
 
 local palette = {
     {"Red", rgb(255,50,50)}, {"Orange", rgb(255,146,36)}, {"Gold", rgb(255,218,50)},
@@ -484,7 +668,7 @@ local palette = {
     {"Purple", rgb(180,95,255)}, {"Pink", rgb(255,95,184)}, {"White", rgb(255,255,255)}
 }
 local selected = 1
-local colorRow = element("Frame", stylePage, "GlowColours", 0, 65, 430, 52, surface, 9)
+local colorRow = element("Frame", stylePage, "GlowColours", 0, 88, 430, 52, surface, 9)
 local colorText = label(colorRow, "", 54, 0, 322, 52, 16, ink)
 colorText.TextXAlignment = Enum.TextXAlignment.Center
 local function chooseColor(delta)
@@ -495,12 +679,12 @@ end
 local prev = element("TextButton", colorRow, "PrevColour", 0, 0, 52, 52, dim, 9)
 local nextColor = element("TextButton", colorRow, "NextColour", 378, 0, 52, 52, dim, 9)
 prev.Text, nextColor.Text = "<", ">"
-listen(prev, "Activated", function() chooseColor(-1) end)
-listen(nextColor, "Activated", function() chooseColor(1) end)
+listen(prev, "Activated", function() chooseColor(-1) notify("Glow • "..palette[selected][1],nil,"colour") end)
+listen(nextColor, "Activated", function() chooseColor(1) notify("Glow • "..palette[selected][1],nil,"colour") end)
 chooseColor(0)
-toggle(stylePage, 195, "Match box colour", "MatchBox", "TglMatch")
-toggle(stylePage, 260, "Match skeleton", "MatchSkeleton", "TglBones")
-toggle(stylePage, 325, "Compact boxes", "Compact", "TglCompact")
+toggle(stylePage, 186, "Match box colour", "MatchBox", "TglMatch")
+toggle(stylePage, 250, "Match skeleton", "MatchSkeleton", "TglBones")
+toggle(stylePage, 314, "Compact boxes", "Compact", "TglCompact")
 
 -- Configs are plain data. Codes accept only a version and bounded integers.
 local configRevision = 0
@@ -567,11 +751,12 @@ do
         box.Font,box.TextSize = Enum.Font.GothamMedium,14
         return box
     end
-    local feedback = label(page,"Save a slot to restore it on reload.",1,345,429,34,14,muted)
+    local feedback = label(page,"Save a slot to restore it on reload.",1,342,429,35,13,muted)
     local function report(text,failed)
         feedback.Text,feedback.TextColor3 = text,failed and danger or mint
+        notify(text,failed and "warning","config")
     end
-    label(page,"PRESETS",1,0,425,20,12,muted)
+    section(page,"PRESETS",0)
     for i,preset in ipairs(presets) do
         local button = action("Preset"..i,preset[1],(i-1)*146,26,138)
         listen(button,"Activated",function()
@@ -579,7 +764,7 @@ do
             report("Loaded "..preset[1])
         end)
     end
-    label(page,"SAVED CONFIGS",1,79,425,20,12,muted)
+    section(page,"SAVED CONFIGS",79)
     local slots,buttons,index = {},{},1
     local name = field("SlotName","Config name",152,210)
     local save = action("SaveSlot","Save",218,152,102,true)
@@ -691,7 +876,7 @@ do
         LocalPlayer:SetAttribute(prefix.."Last",index)
         report("Loaded slot "..index)
     end)
-    label(page,"CONFIG CODE",1,211,425,20,12,muted)
+    section(page,"CONFIG CODE",211)
     local code = field("ConfigCode","Paste a config code or choose Export",237,430)
     local export = action("Export","Export current",0,287,211)
     local import = action("Import","Import code",219,287,211,true)
@@ -799,7 +984,10 @@ local function createVisual(player, label)
     tag.Name = "GW_Tag_"..player.Name
     tag.ResetOnSpawn = false
     tag.AlwaysOnTop = true
-    tag.Size = UDim2.fromOffset(112,30)
+    -- BillboardGui centres its canvas on the anchor. The last visible row ends
+    -- at pixel 27. Leave eight more pixels before the centre at every zoom.
+    local gap = 8
+    tag.Size = UDim2.fromOffset(112, 2 * (27 + gap))
     tag.Parent = ScreenGui.Parent
     local name = element("TextLabel",tag,"Name",0,0,112,16,nil)
     name.Text = label
@@ -1000,7 +1188,8 @@ local function updateVisual(model, body, humanoid, label)
     updateBox(data,body)
     local head = part(model,"Head")
     data.tag.Adornee = head or body
-    data.tag.StudsOffsetWorldSpace = Vector3.new(0, head and head.Size.Y/2+0.65 or 3.25, 0)
+    -- Use camera-up so looking down at a bot does not collapse the offset.
+    data.tag.StudsOffset = Vector3.new(0, head and head.Size.Y/2+0.65 or math.max(3.25,body.Size.Y/2), 0)
     data.tag.Enabled = Config.ShowHealthBar or Config.ShowName
     data.name.Visible = Config.ShowName
     data.name.Text = label
@@ -1224,6 +1413,7 @@ local appliedRevision = 0
 local previousMode
 local function render(dt)
     refreshSession(dt)
+    refreshNotices(dt)
     expireConfirmation()
     if appliedRevision ~= configRevision then
         appliedRevision, previousMode, assistThisHold = configRevision, nil, nil
@@ -1325,6 +1515,7 @@ local function render(dt)
         lostTime = lostTime + dt
         if restored then camera.CFrame = raw end
         lastView, lastRaw = nil, nil
+        updateKeys(held,false,false)
         status.Text = blocker and ("Blocked by " .. blocker) or "Target briefly lost"
         for model in pairs(seen) do drawRig(camera, model, visuals[model]) end
         return
@@ -1348,6 +1539,7 @@ local function render(dt)
             or (UserInputService.TouchEnabled and "Hold AIM to track" or "Hold right click to aim")
     end
     for model in pairs(seen) do drawRig(camera, model, visuals[model]) end
+    updateKeys(held,target ~= nil,held and not assistThisHold)
     lockedPart, edgeTime = bestPart, nextEdge or 0
     locked, lastCamera = best, camera
 end
@@ -1371,6 +1563,7 @@ listen(unload, "Activated", function()
         ScreenGui:Destroy()
     else
         armedAt = now
+        notify("Tap Self Destruct again within 4 seconds to unload.", "warning","unload")
         unload.Text = "Confirm unload  ·  Tap again"
         unload.BackgroundColor3 = rgb(102,36,48)
     end
@@ -1382,4 +1575,4 @@ if script then
         ScreenGui:Destroy()
     end)
 end
--- END Guild Wars Hub
+-- END Ts HUB
