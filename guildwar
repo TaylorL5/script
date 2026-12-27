@@ -706,6 +706,7 @@ do
         Shot={{"Suppressed",9119136387,1.04},{"Pistol",9117399029,1.08},
             {"Bullet whiz",7842441330,1.0},{"Metal drop",9061081910,1.3}}
     }
+    Config.RepeatHz = math.clamp(tonumber(LocalPlayer:GetAttribute("TsRepeatHz")) or 8,0,20)
     local groups = {"Hit","Elimination","Death","Shot"}
     local info = {"Requires a confirmed Hit event from the game.",
         "Requires a confirmed Elimination event from the game.",
@@ -773,8 +774,12 @@ do
         local preview = element("TextButton",area,key.."Preview",0,217,430,40,mint,8)
         preview.Text,preview.TextColor3 = "Preview sound",panel
         listen(preview,"Activated",function() playCue(key,true) end)
-        local note = label(area,info[i],4,266,420,56,13,muted)
-        note.TextWrapped = true
+        if key=="Shot" then
+            slider(268,"Hold repeat (0 = off)","RepeatHz",0,20,1,"%.0f / sec",area)
+        else
+            local note = label(area,info[i],4,266,420,56,13,muted)
+            note.TextWrapped = true
+        end
         local drop = element("Frame",area,key.."Dropdown",0,135,430,172,panel,8)
         drop.Visible,drop.ZIndex,drop.Active = false,10,true
         edge(drop)
@@ -886,10 +891,11 @@ do
     listen(apply,"Activated",applyHex)
     listen(hex,"FocusLost",function(enter) if enter then applyHex() end end)
     if not setColour(LocalPlayer:GetAttribute("TsTraceColour")) then setColour("28DAFF") end
-    slider(220,"Fade time","TraceTime",60,800,1,"%.0f ms",page)
-    local note = label(page,"",2,287,425,51,13,muted)
+    slider(216,"Fade time","TraceTime",60,800,1,"%.0f ms",page)
+    slider(282,"Hold repeat (shared)","RepeatHz",0,20,1,"%.0f / sec",page)
+    local note = label(page,"",1,343,275,38,12,muted)
     note.TextWrapped = true
-    local test = element("TextButton",page,"TraceTest",0,342,430,38,surface,8)
+    local test = element("TextButton",page,"TraceTest",282,343,148,37,surface,8)
     test.Text = "Preview tracer"
     local function draw(startPos,endPos)
         if not Config.Tracers or typeof(startPos)~="Vector3" or typeof(endPos)~="Vector3" then return end
@@ -913,12 +919,41 @@ do
         beam.Parent = a
         table.insert(active,{a=a,b=b,beam=beam,age=0,duration=Config.TraceTime/1000})
     end
+    -- The shared clock schedules cosmetic effects only. It never fires the tool.
+    local repeating, timeLeft, exactBurst = false,0,false
+    local sinceCue, sinceExact = 10,10
+    local releaseConnection, unequipConnection, previousRate
+    local function release()
+        repeating, timeLeft, exactBurst = false,0,false
+    end
+    local function shotSound()
+        playCue("Shot")
+        sinceCue = 0
+    end
+    local function ready(tool,character)
+        if not focused or not (Config.Tracers or Config.TsShotEnabled) or not Config.Estimate or not character
+            or not tool or tool.Parent~=character or UserInputService:GetFocusedTextBox() then return false end
+        local human = character:FindFirstChildOfClass("Humanoid")
+        if not human or human.Health<=0 then return false end
+        local ammo = tool:GetAttribute("Ammo")
+        return tool:GetAttribute("Reloading")~=true and tool:GetAttribute("IsReloading")~=true
+            and (type(ammo)~="number" or ammo>0)
+    end
+    listen(UserInputService,"WindowFocusReleased",release)
+    listen(UserInputService,"InputEnded",function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.KeyCode==Enum.KeyCode.ButtonR2 then
+            release()
+        end
+    end)
     local event = Instance.new("BindableEvent")
     event.Name = "ShotTrace"
     event.Parent = ScreenGui
     listen(event,"Event",function(a,b)
         if typeof(a)=="Vector3" and typeof(b)=="Vector3" then
-            playCue("Shot")
+            -- Prefer actual shot events when a weapon provides them.
+            if not repeating or exactBurst or sinceCue>0.035 then shotSound() end
+            sinceExact = 0
+            exactBurst = repeating
             draw(a,b)
         end
     end)
@@ -932,7 +967,7 @@ do
     end)
     local filter = RaycastParams.new()
     filter.FilterType = Enum.RaycastFilterType.Exclude
-    local function estimate()
+    local function emitEstimate()
         local camera,character = workspace.CurrentCamera,LocalPlayer.Character
         if not Config.Estimate or not camera or not character
             or not currentTool or currentTool.Parent~=character then return end
@@ -943,7 +978,7 @@ do
         if source:IsA("Attachment") then origin=source.WorldPosition
         elseif source:IsA("BasePart") then origin=source.Position end
         if not origin then return end
-        playCue("Shot")
+        shotSound()
         if not Config.Tracers then return end
         filter.FilterDescendantsInstances = {character,camera}
         local view = camera.CFrame
@@ -953,7 +988,17 @@ do
         local obstacle = workspace:Raycast(origin,goal-origin,filter)
         draw(origin,obstacle and obstacle.Position or goal)
     end
+    local function estimate()
+        if repeating or not ready(currentTool,LocalPlayer.Character) then return end
+        exactBurst = sinceExact<=0.035
+        if not exactBurst then emitEstimate() end
+        repeating = Config.RepeatHz>0
+        timeLeft = 1/math.max(1,Config.RepeatHz)
+    end
     local function disconnectTool()
+        release()
+        if releaseConnection then releaseConnection:Disconnect() releaseConnection=nil end
+        if unequipConnection then unequipConnection:Disconnect() unequipConnection=nil end
         if toolConnection then toolConnection:Disconnect() end
         currentTool,toolConnection = nil,nil
     end
@@ -964,15 +1009,38 @@ do
         if tool~=currentTool then
             disconnectTool()
             currentTool = tool
-            if tool then toolConnection = tool.Activated:Connect(estimate) end
+            if tool then
+                toolConnection = tool.Activated:Connect(estimate)
+                releaseConnection = tool.Deactivated:Connect(release)
+                unequipConnection = tool.Unequipped:Connect(release)
+            end
+        end
+        sinceCue,sinceExact = sinceCue+dt,sinceExact+dt
+        if previousRate~=Config.RepeatHz then
+            previousRate=Config.RepeatHz
+            for _,refresh in ipairs(refreshers) do refresh() end
+            timeLeft=math.min(timeLeft,1/math.max(1,previousRate))
+            LocalPlayer:SetAttribute("TsRepeatHz",previousRate)
+        end
+        if repeating then
+            if not ready(tool,char) or Config.RepeatHz<=0 then
+                release()
+            elseif not exactBurst then
+                timeLeft = timeLeft-dt
+                if timeLeft<=0 then
+                    emitEstimate()
+                    local period = 1/Config.RepeatHz
+                    timeLeft = period - ((-timeLeft)%period)
+                end
+            end
         end
         if previousTime~=Config.TraceTime then
             LocalPlayer:SetAttribute("TsTraceTime",Config.TraceTime)
             previousTime = Config.TraceTime
         end
         if previousEstimate~=Config.Estimate then
-            note.Text = Config.Estimate and "One estimate per tool activation. Requires a Muzzle, FirePoint or Barrel."
-                or "Exact mode waits for your weapon to send ShotTrace positions."
+            note.Text = Config.Estimate and "Shares the bullet sound rate. Set 0 for one tracer per activation."
+                or "Exact mode uses ShotTrace events only."
             previousEstimate = Config.Estimate
         end
         for n=#active,1,-1 do
