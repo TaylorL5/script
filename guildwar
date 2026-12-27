@@ -243,9 +243,9 @@ local function disarm()
     unload.BackgroundColor3 = rgb(61,32,44)
 end
 disarm()
-local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers"}
+local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers","Sounds"}
 local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
-    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects"}
+    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects","Sound effects and volume"}
 local indicators = {}
 local function selectPage(index)
     disarm()
@@ -260,8 +260,8 @@ local function selectPage(index)
 end
 for i,title in ipairs(titles) do
     local key = i == 3 and "Visual" or title
-    local y = 99+({1,2,3,4,6,0,7,5})[i]*39
-    local button = element("TextButton",sidebar,key.."Tab",10,y,137,35,surface,6)
+    local y = 98+({1,2,3,4,7,0,8,5,6})[i]*35
+    local button = element("TextButton",sidebar,key.."Tab",10,y,137,32,surface,6)
     edge(button)
     button.TextSize,button.Text = 13,"       "..title
     button.TextXAlignment = Enum.TextXAlignment.Left
@@ -287,11 +287,12 @@ do
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
         "settings notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
-        "bullet tracers tracer colors colours custom hex shot effects fade duration"}
+        "bullet tracers tracer colors colours custom hex shot effects fade duration",
+        "sounds audio hit elimination kill death bullet sounds volume preview"}
     listen(search,"FocusLost",function(enter)
         local q = search.Text:lower():match("^%s*(.-)%s*$")
         if q == "" then return end
-        for _,i in ipairs({6,1,2,3,4,5,7,8}) do
+        for _,i in ipairs({6,1,2,3,4,5,7,8,9}) do
             if titles[i]:lower() == q or terms[i]:find(q,1,true) then
                 selectPage(i)
                 search.Text = ""
@@ -688,6 +689,139 @@ toggle(stylePage, 186, "Match box colour", "MatchBox", "TglMatch")
 toggle(stylePage, 250, "Match skeleton", "MatchSkeleton", "TglBones")
 toggle(stylePage, 314, "Compact boxes", "Compact", "TglCompact")
 
+-- Local feedback only. Fire CombatCue from the client handling confirmed
+-- damage: player.PlayerGui.GW_Custom_Hub.CombatCue:Fire("Hit") or "Elimination".
+-- ShotTrace supplies exact shot cues; disable Estimate shots if using ShotTrace.
+local playCue,updateSounds,stopSounds
+do
+    local page = pages[9]
+    local service = game:GetService("SoundService")
+    local options = {
+        Hit={{"Crystal ping",12221990,1.42},{"Metal tick",9120102202,1.35},
+            {"Soft pop",4485274524,1.16},{"Glass tap",9119940730,1.38}},
+        Elimination={{"Digital chime",12221990,0.78},{"Bell ding",7128958209,1.14},
+            {"Low bass",12221831,0.88},{"Clean snap",12222140,1.1}},
+        Death={{"Low bass",12221831,0.72},{"Soft bell",7128958209,0.82},
+            {"Digital chime",12221990,0.7},{"Snap",12222140,0.86}},
+        Shot={{"Suppressed",9119136387,1.04},{"Pistol",9117399029,1.08},
+            {"Bullet whiz",7842441330,1.0},{"Metal drop",9061081910,1.3}}
+    }
+    local groups = {"Hit","Elimination","Death","Shot"}
+    local info = {"Requires a confirmed Hit event from the game.",
+        "Requires a confirmed Elimination event from the game.",
+        "Plays once when your character dies.",
+        "Adds a local sound to supported shots. The original gun audio still plays."}
+    local volume = {34,43,36,22}
+    local channels,playing,buttons,panels = {},{},{},{}
+    local function discard(i)
+        playing[i].sound:Destroy()
+        table.remove(playing,i)
+    end
+    playCue = function(key,preview)
+        local c = channels[key]
+        if not c or (not preview and not Config[c.enabled]) then return end
+        local v = Config[c.volume]
+        if v<=0 then
+            if preview then notify("Raise the volume to preview.","warning","audio") end
+            return
+        end
+        if preview then
+            for i=#playing,1,-1 do if playing[i].preview then discard(i) end end
+        end
+        if #playing>=12 then discard(1) end
+        local clip = options[key][c.index]
+        local sound = Instance.new("Sound")
+        sound.Name = "TsSound"..key
+        sound.SoundId = "rbxassetid://"..clip[2]
+        sound.Volume = v/100
+        sound.PlaybackSpeed = clip[3]
+        sound.Parent = service
+        table.insert(playing,{sound=sound,age=0,key=key,preview=preview})
+        sound:Play()
+    end
+    local function show(index)
+        for i,b in ipairs(buttons) do
+            panels[i].Visible = i==index
+            b.BackgroundColor3 = i==index and mint or surface
+            b.TextColor3 = i==index and panel or ink
+        end
+    end
+    for i,key in ipairs(groups) do
+        local on,vol,choice = "Ts"..key.."Enabled","Ts"..key.."Volume","Ts"..key.."Choice"
+        local c = {enabled=on,volume=vol,index=1}
+        channels[key] = c
+        c.index = math.clamp(math.floor(tonumber(LocalPlayer:GetAttribute(choice)) or 1),1,#options[key])
+        Config[on] = LocalPlayer:GetAttribute(on)~=false
+        Config[vol] = math.clamp(tonumber(LocalPlayer:GetAttribute(vol)) or volume[i],0,100)
+        local b = element("TextButton",page,key.."AudioTab",(i-1)*109,0,103,36,surface,8)
+        b.Text,b.TextSize = i==4 and "Bullet" or key,13
+        buttons[i] = b
+        local area = element("Frame",page,key.."Audio",0,48,430,332)
+        panels[i] = area
+        listen(b,"Activated",function() show(i) end)
+        toggle(area,0,b.Text.." sound",on,key.."SoundToggle",nil,function()
+            LocalPlayer:SetAttribute(on,Config[on])
+            if not Config[on] then
+                for n=#playing,1,-1 do if playing[n].key==key then discard(n) end end
+            end
+        end)
+        section(area,"SOUND",66)
+        local picker = element("TextButton",area,key.."Picker",0,92,430,41,surface,8)
+        local function paint() picker.Text = options[key][c.index][1].."    ▾" end
+        paint()
+        slider(146,"Volume",vol,0,100,1,"%.0f%%",area)
+        local preview = element("TextButton",area,key.."Preview",0,217,430,40,mint,8)
+        preview.Text,preview.TextColor3 = "Preview sound",panel
+        listen(preview,"Activated",function() playCue(key,true) end)
+        local note = label(area,info[i],4,266,420,56,13,muted)
+        note.TextWrapped = true
+        local drop = element("Frame",area,key.."Dropdown",0,135,430,172,panel,8)
+        drop.Visible,drop.ZIndex,drop.Active = false,10,true
+        edge(drop)
+        listen(picker,"Activated",function() drop.Visible=not drop.Visible end)
+        for j,opt in ipairs(options[key]) do
+            local option = element("TextButton",drop,key.."Option"..j,6,6+(j-1)*41,418,37,surface,6)
+            option.Text = opt[1]
+            listen(option,"Activated",function()
+                c.index=j
+                LocalPlayer:SetAttribute(choice,j)
+                paint()
+                drop.Visible=false
+            end)
+        end
+    end
+    show(1)
+    local event = Instance.new("BindableEvent")
+    event.Name,event.Parent = "CombatCue",ScreenGui
+    listen(event,"Event",function(key)
+        if key=="Hit" or key=="Elimination" then playCue(key) end
+    end)
+    local previous,alive
+    updateSounds = function(dt)
+        local character = LocalPlayer.Character
+        local human = character and character:FindFirstChildOfClass("Humanoid")
+        if human and human==previous and alive and human.Health<=0 then playCue("Death") end
+        previous,alive = human,human and human.Health>0
+        for _,c in pairs(channels) do
+            if c.last~=Config[c.volume] then
+                c.last = Config[c.volume]
+                LocalPlayer:SetAttribute(c.volume,c.last)
+            end
+        end
+        for n=#playing,1,-1 do
+            local item = playing[n]
+            item.age = item.age + dt
+            if item.age>=5 or (item.sound.IsLoaded and not item.sound.IsPlaying) then
+                if item.preview and not item.sound.IsLoaded then
+                    notify("Sound unavailable. Try another preset.","warning","audio")
+                end
+                discard(n)
+            end
+        end
+    end
+    stopSounds = function() for n=#playing,1,-1 do discard(n) end end
+end
+
 -- Cosmetic only. A local weapon can supply exact world endpoints with:
 -- player.PlayerGui.GW_Custom_Hub.ShotTrace:Fire(muzzlePosition, impactPosition)
 -- Switch off Estimate shots when using that event for a weapon.
@@ -782,7 +916,12 @@ do
     local event = Instance.new("BindableEvent")
     event.Name = "ShotTrace"
     event.Parent = ScreenGui
-    listen(event,"Event",draw)
+    listen(event,"Event",function(a,b)
+        if typeof(a)=="Vector3" and typeof(b)=="Vector3" then
+            playCue("Shot")
+            draw(a,b)
+        end
+    end)
     listen(test,"Activated",function()
         if not Config.Tracers then notify("Turn on Tracers first.","warning","trace") return end
         local cam = workspace.CurrentCamera
@@ -795,7 +934,7 @@ do
     filter.FilterType = Enum.RaycastFilterType.Exclude
     local function estimate()
         local camera,character = workspace.CurrentCamera,LocalPlayer.Character
-        if not Config.Tracers or not Config.Estimate or not camera or not character
+        if not Config.Estimate or not camera or not character
             or not currentTool or currentTool.Parent~=character then return end
         local source = currentTool:FindFirstChild("Muzzle",true)
             or currentTool:FindFirstChild("FirePoint",true) or currentTool:FindFirstChild("Barrel",true)
@@ -804,6 +943,8 @@ do
         if source:IsA("Attachment") then origin=source.WorldPosition
         elseif source:IsA("BasePart") then origin=source.Position end
         if not origin then return end
+        playCue("Shot")
+        if not Config.Tracers then return end
         filter.FilterDescendantsInstances = {character,camera}
         local view = camera.CFrame
         local direction = view.LookVector*1000
@@ -819,7 +960,7 @@ do
     local previousTime,previousEstimate
     updateTraces = function(dt)
         local char = LocalPlayer.Character
-        local tool = Config.Tracers and Config.Estimate and char and char:FindFirstChildOfClass("Tool") or nil
+        local tool = (Config.Tracers or Config.TsShotEnabled) and Config.Estimate and char and char:FindFirstChildOfClass("Tool") or nil
         if tool~=currentTool then
             disconnectTool()
             currentTool = tool
@@ -1624,6 +1765,7 @@ local function render(dt)
     refreshSession(dt)
     refreshNotices(dt)
     updateTraces(dt)
+    updateSounds(dt)
     expireConfirmation()
     if appliedRevision ~= configRevision then
         appliedRevision, previousMode, assistThisHold = configRevision, nil, nil
@@ -1760,6 +1902,7 @@ local function cleanup()
     if stopped then return end
     stopped = true
     stopTraces()
+    stopSounds()
     releaseZoom()
     overlay:Destroy()
     RunService:UnbindFromRenderStep("GW_Hub")
