@@ -16,6 +16,7 @@ local Config = {
     ShowFov = true,
     MaxDistance = 300,
     ShowHealthBar = true,
+    DefaultMaxArmor = 100, -- used only when no maximum is replicated
     Glow = true,
     HaloWidth = 7, -- studs
     HaloHeight = 9,
@@ -242,9 +243,9 @@ local function disarm()
     unload.BackgroundColor3 = rgb(61,32,44)
 end
 disarm()
-local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings"}
+local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers"}
 local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
-    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts"}
+    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects"}
 local indicators = {}
 local function selectPage(index)
     disarm()
@@ -259,8 +260,8 @@ local function selectPage(index)
 end
 for i,title in ipairs(titles) do
     local key = i == 3 and "Visual" or title
-    local y = 100+(i==7 and 6 or i%6)*44
-    local button = element("TextButton",sidebar,key.."Tab",10,y,137,38,surface,6)
+    local y = 99+({1,2,3,4,6,0,7,5})[i]*39
+    local button = element("TextButton",sidebar,key.."Tab",10,y,137,35,surface,6)
     edge(button)
     button.TextSize,button.Text = 13,"       "..title
     button.TextXAlignment = Enum.TextXAlignment.Left
@@ -281,15 +282,16 @@ selectPage(6)
 do
     local terms = {"aim assist smoothing distance team check chance aim fov radius",
         "target body head chest pelvis arm leg auto",
-        "visuals esp players bots boxes names health bars skeletons visibility check fov circle",
+        "visuals esp players bots boxes names health bars armor armour skeletons visibility check fov circle",
         "style glow colours colors compact match skeleton",
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
-        "settings notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload"}
+        "settings notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
+        "bullet tracers tracer colors colours custom hex shot effects fade duration"}
     listen(search,"FocusLost",function(enter)
         local q = search.Text:lower():match("^%s*(.-)%s*$")
         if q == "" then return end
-        for _,i in ipairs({6,1,2,3,4,5,7}) do
+        for _,i in ipairs({6,1,2,3,4,5,7,8}) do
             if titles[i]:lower() == q or terms[i]:find(q,1,true) then
                 selectPage(i)
                 search.Text = ""
@@ -556,7 +558,7 @@ section(visualPage,"OVERLAYS",158)
 toggle(visualPage,184,"Boxes","ShowBoxESP","TglBox",0)
 toggle(visualPage,184,"3D boxes","Box3D","Tgl3D",220)
 toggle(visualPage,246,"Names","ShowName","TglName",0)
-toggle(visualPage,246,"Health bars","ShowHealthBar","TglHealth",220)
+toggle(visualPage,246,"Health + armour","ShowHealthBar","TglHealth",220)
 toggle(visualPage,308,"Skeletons","Skeleton","TglSkeleton",0)
 toggle(visualPage,308,"FOV circle","ShowFov","TglFov",220)
 section(stylePage,"GLOW",0)
@@ -685,6 +687,167 @@ chooseColor(0)
 toggle(stylePage, 186, "Match box colour", "MatchBox", "TglMatch")
 toggle(stylePage, 250, "Match skeleton", "MatchSkeleton", "TglBones")
 toggle(stylePage, 314, "Compact boxes", "Compact", "TglCompact")
+
+-- Cosmetic only. A local weapon can supply exact world endpoints with:
+-- player.PlayerGui.GW_Custom_Hub.ShotTrace:Fire(muzzlePosition, impactPosition)
+-- Switch off Estimate shots when using that event for a weapon.
+local updateTraces, stopTraces
+do
+    local page = pages[8]
+    local active, swatches = {}, {}
+    local currentTool, toolConnection, colour
+    local function clear()
+        for _,shot in ipairs(active) do
+            shot.a:Destroy()
+            shot.b:Destroy()
+        end
+        active = {}
+    end
+    Config.Tracers = LocalPlayer:GetAttribute("TsTraceEnabled") ~= false
+    Config.Estimate = LocalPlayer:GetAttribute("TsTraceEstimate") ~= false
+    Config.TraceTime = tonumber(LocalPlayer:GetAttribute("TsTraceTime")) or 240
+    Config.TraceTime = math.clamp(Config.TraceTime,60,800)
+    section(page,"BULLET TRACERS",0)
+    toggle(page,26,"Tracers","Tracers","TraceToggle",0,function()
+        LocalPlayer:SetAttribute("TsTraceEnabled",Config.Tracers)
+        if not Config.Tracers then clear() end
+    end)
+    toggle(page,26,"Estimate shots","Estimate","EstimateToggle",220,function()
+        LocalPlayer:SetAttribute("TsTraceEstimate",Config.Estimate)
+    end)
+    section(page,"COLOUR",92)
+    local hex = element("TextBox",page,"TracerHex",0,164,168,40,surface,8)
+    hex.ClearTextOnFocus = false
+    hex.TextColor3,hex.TextSize,hex.Font = ink,15,Enum.Font.GothamMedium
+    hex.PlaceholderText = "#RRGGBB"
+    local apply = element("TextButton",page,"ApplyHex",178,164,88,40,mint,8)
+    apply.Text,apply.TextColor3 = "Apply",panel
+    local preview = element("Frame",page,"Preview",276,164,154,40,surface,8)
+    local streak = element("Frame",preview,"Streak",13,18,128,4,ink,2)
+    local function setColour(value)
+        local digits = type(value)=="string" and value:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        if not digits then return false end
+        digits = digits:upper()
+        colour = rgb(tonumber(digits:sub(1,2),16),tonumber(digits:sub(3,4),16),tonumber(digits:sub(5,6),16))
+        hex.Text = "#"..digits
+        streak.BackgroundColor3 = colour
+        for _,item in ipairs(swatches) do item.Text = item.Name==digits and "✓" or "" end
+        LocalPlayer:SetAttribute("TsTraceColour",digits)
+        return true
+    end
+    for i,digits in ipairs({"FF4949","FF972B","FFDF41","41E599","28DAFF","537EFF","B45FFF","FF5FB8","FFFFFF"}) do
+        local button = element("TextButton",page,digits,(i-1)*48,118,44,34,palette[i][2],7)
+        button.BackgroundColor3 = Color3.fromHex(digits)
+        button.TextColor3 = panel
+        swatches[i] = button
+        listen(button,"Activated",function() setColour(digits) end)
+    end
+    local function applyHex()
+        if setColour(hex.Text) then notify("Tracer colour "..hex.Text,nil,"trace")
+        else
+            hex.Text = "#"..LocalPlayer:GetAttribute("TsTraceColour")
+            notify("Use six hex digits, for example #28DAFF.","warning","trace")
+        end
+    end
+    listen(apply,"Activated",applyHex)
+    listen(hex,"FocusLost",function(enter) if enter then applyHex() end end)
+    if not setColour(LocalPlayer:GetAttribute("TsTraceColour")) then setColour("28DAFF") end
+    slider(220,"Fade time","TraceTime",60,800,1,"%.0f ms",page)
+    local note = label(page,"",2,287,425,51,13,muted)
+    note.TextWrapped = true
+    local test = element("TextButton",page,"TraceTest",0,342,430,38,surface,8)
+    test.Text = "Preview tracer"
+    local function draw(startPos,endPos)
+        if not Config.Tracers or typeof(startPos)~="Vector3" or typeof(endPos)~="Vector3" then return end
+        local distance = (startPos-endPos).Magnitude
+        if not (distance>0.01 and distance<100000) then return end
+        if #active>=32 then
+            local old = table.remove(active,1)
+            old.a:Destroy()
+            old.b:Destroy()
+        end
+        local a,b = Instance.new("Attachment"),Instance.new("Attachment")
+        a.Name,b.Name = "TsTraceStart","TsTraceEnd"
+        a.Parent,b.Parent = workspace.Terrain,workspace.Terrain
+        a.WorldPosition,b.WorldPosition = startPos,endPos
+        local beam = Instance.new("Beam")
+        beam.Name = "TsTracer"
+        beam.Attachment0,beam.Attachment1 = a,b
+        beam.FaceCamera,beam.LightEmission,beam.LightInfluence = true,1,0
+        beam.Width0,beam.Width1,beam.Segments = 0.045,0.025,1
+        beam.Color = ColorSequence.new(colour)
+        beam.Parent = a
+        table.insert(active,{a=a,b=b,beam=beam,age=0,duration=Config.TraceTime/1000})
+    end
+    local event = Instance.new("BindableEvent")
+    event.Name = "ShotTrace"
+    event.Parent = ScreenGui
+    listen(event,"Event",draw)
+    listen(test,"Activated",function()
+        if not Config.Tracers then notify("Turn on Tracers first.","warning","trace") return end
+        local cam = workspace.CurrentCamera
+        if cam then
+            draw(cam.CFrame:PointToWorldSpace(Vector3.new(1,-0.65,-2)),
+                 cam.CFrame:PointToWorldSpace(Vector3.new(0,0,-45)))
+        end
+    end)
+    local filter = RaycastParams.new()
+    filter.FilterType = Enum.RaycastFilterType.Exclude
+    local function estimate()
+        local camera,character = workspace.CurrentCamera,LocalPlayer.Character
+        if not Config.Tracers or not Config.Estimate or not camera or not character
+            or not currentTool or currentTool.Parent~=character then return end
+        local source = currentTool:FindFirstChild("Muzzle",true)
+            or currentTool:FindFirstChild("FirePoint",true) or currentTool:FindFirstChild("Barrel",true)
+        if not source then return end
+        local origin
+        if source:IsA("Attachment") then origin=source.WorldPosition
+        elseif source:IsA("BasePart") then origin=source.Position end
+        if not origin then return end
+        filter.FilterDescendantsInstances = {character,camera}
+        local view = camera.CFrame
+        local direction = view.LookVector*1000
+        local hit = workspace:Raycast(view.Position,direction,filter)
+        local goal = hit and hit.Position or view.Position+direction
+        local obstacle = workspace:Raycast(origin,goal-origin,filter)
+        draw(origin,obstacle and obstacle.Position or goal)
+    end
+    local function disconnectTool()
+        if toolConnection then toolConnection:Disconnect() end
+        currentTool,toolConnection = nil,nil
+    end
+    local previousTime,previousEstimate
+    updateTraces = function(dt)
+        local char = LocalPlayer.Character
+        local tool = Config.Tracers and Config.Estimate and char and char:FindFirstChildOfClass("Tool") or nil
+        if tool~=currentTool then
+            disconnectTool()
+            currentTool = tool
+            if tool then toolConnection = tool.Activated:Connect(estimate) end
+        end
+        if previousTime~=Config.TraceTime then
+            LocalPlayer:SetAttribute("TsTraceTime",Config.TraceTime)
+            previousTime = Config.TraceTime
+        end
+        if previousEstimate~=Config.Estimate then
+            note.Text = Config.Estimate and "One estimate per tool activation. Requires a Muzzle, FirePoint or Barrel."
+                or "Exact mode waits for your weapon to send ShotTrace positions."
+            previousEstimate = Config.Estimate
+        end
+        for n=#active,1,-1 do
+            local shot = active[n]
+            shot.age = shot.age+dt
+            if shot.age>=shot.duration then
+                shot.a:Destroy()
+                shot.b:Destroy()
+                table.remove(active,n)
+            else
+                shot.beam.Transparency = NumberSequence.new((shot.age/shot.duration)^2)
+            end
+        end
+    end
+    stopTraces = function() disconnectTool() clear() end
+end
 
 -- Configs are plain data. Codes accept only a version and bounded integers.
 local configRevision = 0
@@ -983,6 +1146,7 @@ local function createVisual(player, label)
     local tag = Instance.new("BillboardGui")
     tag.Name = "GW_Tag_"..player.Name
     tag.ResetOnSpawn = false
+    tag.ClipsDescendants = false
     tag.AlwaysOnTop = true
     -- BillboardGui centres its canvas on the anchor. The last visible row ends
     -- at pixel 27. Leave eight more pixels before the centre at every zoom.
@@ -1000,8 +1164,11 @@ local function createVisual(player, label)
     icon.Text,icon.TextSize,icon.Font = "+",10,Enum.Font.GothamBold
     local rail = element("Frame",track,"Rail",11,2,55,5,rgb(47,44,48),2)
     local bar = element("Frame",rail,"HealthFill",0,0,55,5,ink,2)
+    local armorRail = element("Frame",track,"ArmorRail",11,8,55,3,rgb(24,47,71),1)
+    armorRail.Visible = false
+    local armorFill = element("Frame",armorRail,"ArmorFill",0,0,55,3,rgb(80,186,255),1)
     gui.Parent = ScreenGui.Parent
-    local data = {gui=gui, tag=tag, track=track, bar=bar, name=name, box=box, corners=corners, segments={}}
+    local data = {gui=gui, tag=tag, armorRail=armorRail, armorFill=armorFill, icon=icon, track=track, bar=bar, name=name, box=box, corners=corners, segments={}}
     visuals[player] = data
     return data
 end
@@ -1181,7 +1348,48 @@ local function updateBox(data,body)
     data.wire.AlwaysOnTop = not Config.VisibleOnly
 end
 
-local function updateVisual(model, body, humanoid, label)
+-- Only display armour values supplied by the game.
+local function numberStat(holder, key)
+    if not holder then return nil end
+    local value = holder:GetAttribute(key)
+    if type(value) == "number" then return value end
+    local obj = holder:FindFirstChild(key)
+    if obj and (obj:IsA("IntValue") or obj:IsA("NumberValue")) then return obj.Value end
+    return nil
+end
+local function readArmor(holder)
+    return numberStat(holder,"Armor") or numberStat(holder,"Armour")
+end
+local function maxArmor(holder)
+    return numberStat(holder,"MaxArmor") or numberStat(holder,"MaxArmour")
+end
+local function armorRatio(model, humanoid, player)
+    local effects = model:FindFirstChild("BodyEffects")
+    local stats = model:FindFirstChild("Stats")
+    local playerStats = player and (player:FindFirstChild("Stats") or player:FindFirstChild("leaderstats"))
+    local amount = readArmor(effects) or readArmor(model) or readArmor(humanoid)
+        or readArmor(stats) or readArmor(player) or readArmor(playerStats)
+    if not amount or amount <= 0 then return 0 end
+    local maximum = maxArmor(effects) or maxArmor(model) or maxArmor(humanoid)
+        or maxArmor(stats) or maxArmor(player) or maxArmor(playerStats)
+    if not maximum or maximum <= 0 then maximum = Config.DefaultMaxArmor end
+    return math.clamp(amount/maximum,0,1)
+end
+
+local function updateArmor(data, ratio)
+    local active = ratio > 0
+    if active ~= data.armorRail.Visible then
+        data.armorRail.Visible = active
+        -- Grow upward so the bottom of the plate stays eight pixels above the head.
+        data.track.Size = UDim2.fromOffset(68,active and 13 or 9)
+        data.track.Position = UDim2.fromOffset(22,active and 14 or 18)
+        data.icon.Position = UDim2.fromOffset(0,active and 1 or -1)
+        data.name.Position = UDim2.fromOffset(0,active and -4 or 0)
+    end
+    if active then data.armorFill.Size = UDim2.fromScale(ratio,1) end
+end
+
+local function updateVisual(model, body, humanoid, label, player)
     local data = visuals[model] or createVisual(model, label)
     data.gui.Size = Config.Compact and UDim2.fromScale(3.1, 5.1) or UDim2.fromScale(4, 6)
     data.gui.Adornee = body
@@ -1194,6 +1402,7 @@ local function updateVisual(model, body, humanoid, label)
     data.name.Visible = Config.ShowName
     data.name.Text = label
     data.track.Visible = Config.ShowHealthBar
+    updateArmor(data, Config.ShowHealthBar and armorRatio(model,humanoid,player) or 0)
     if Config.ShowHealthBar then
         local ratio = math.clamp(humanoid.Health / math.max(1, humanoid.MaxHealth), 0, 1)
         data.bar.Size = UDim2.fromScale(ratio,1)
@@ -1414,6 +1623,7 @@ local previousMode
 local function render(dt)
     refreshSession(dt)
     refreshNotices(dt)
+    updateTraces(dt)
     expireConfirmation()
     if appliedRevision ~= configRevision then
         appliedRevision, previousMode, assistThisHold = configRevision, nil, nil
@@ -1490,7 +1700,7 @@ local function render(dt)
                         local label = player and player.Name or model.Name
                         if Config.EspEnabled and (clear(camera, model, body) or clear(camera, model, head)) then
                             seen[model] = true
-                            updateVisual(model, body, humanoid, label)
+                            updateVisual(model, body, humanoid, label, player)
                         end
                         if aiming and not unavailable(model, humanoid, player) then
                             checkingAim = locked == nil or locked == model
@@ -1549,6 +1759,7 @@ local stopped = false
 local function cleanup()
     if stopped then return end
     stopped = true
+    stopTraces()
     releaseZoom()
     overlay:Destroy()
     RunService:UnbindFromRenderStep("GW_Hub")
