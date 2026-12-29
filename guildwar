@@ -4,7 +4,76 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 
--- LOCAL ACCESS SETTINGS. Replace the example IDs and remove the leading --.
+-- WHITELIST: replace an example ID and remove its leading -- to enable it.
+-- An empty whitelist blocks every game. Either list can grant access.
+local Whitelist = {
+    Places = { -- The number after /games/ in a Roblox game link
+        -- [85144937817055] = true,
+        -- [123974602339071] = true,
+    },
+    Games = { -- Universe ID (game.GameId), allowing every place in the experience
+        -- [85144937817055] = true,
+        -- [123974602339071] = true,
+    },
+}
+
+local function allowedGame()
+    local place,universe=game.PlaceId,game.GameId
+    return (type(place)=="number" and place>0 and Whitelist.Places[place]==true)
+        or (type(universe)=="number" and universe>0 and Whitelist.Games[universe]==true)
+end
+
+-- Stop before accessing settings, binding input, or starting the key screen.
+if not allowedGame() then
+    local ids="Place ID  "..tostring(game.PlaceId or 0).."    /    Game ID  "..tostring(game.GameId or 0)
+    warn("tactix.gg | Game not whitelisted | "..ids)
+    local root=Instance.new("ScreenGui")
+    root.Name="TactixAccessError"
+    root.ResetOnSpawn=false
+    root.DisplayOrder=2147483647
+    root.ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets
+    root.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+    local box=Instance.new("Frame")
+    box.Name="Denied"
+    box.AnchorPoint=Vector2.new(0.5,0)
+    box.Position=UDim2.new(0.5,0,0,48)
+    box.Size=UDim2.new(0.94,0,0,106)
+    box.BackgroundColor3=Color3.fromRGB(8,8,12)
+    box.BackgroundTransparency=0.09
+    box.BorderSizePixel=0
+    box.Parent=root
+    local limit=Instance.new("UISizeConstraint")
+    limit.MaxSize=Vector2.new(410,106)
+    limit.Parent=box
+    local corner=Instance.new("UICorner")
+    corner.CornerRadius=UDim.new(0,15)
+    corner.Parent=box
+    local rim=Instance.new("UIStroke")
+    rim.Color=Color3.fromRGB(255,151,151)
+    rim.Transparency=0.56
+    rim.Parent=box
+    local function line(name,value,y,size,colour)
+        local text=Instance.new("TextLabel")
+        text.Name=name
+        text.BackgroundTransparency=1
+        text.Position=UDim2.fromOffset(10,y)
+        text.Size=UDim2.new(1,-20,0,28)
+        text.Text=value
+        text.TextSize=size
+        text.TextColor3=colour
+        text.Font=Enum.Font.BuilderSansBold
+        text.TextWrapped=true
+        text.Parent=box
+    end
+    line("ErrorBrand","tactix.gg   /   Access denied",8,13,Color3.fromRGB(255,151,151))
+    line("Reason","Game not whitelisted",36,19,Color3.fromRGB(245,245,248))
+    line("IDs",ids,68,12,Color3.fromRGB(198,198,210))
+    root.Parent=Players.LocalPlayer:WaitForChild("PlayerGui")
+    task.delay(6,function() root:Destroy() end)
+    return
+end
+
+-- DENY LIST: these rules take priority over the whitelist.
 -- Client-side convenience only. Enforce real permissions on your game server.
 local Access = {
     DenyAll = false, -- true disables loading for everyone
@@ -63,6 +132,70 @@ ScreenGui.Name = "GW_Custom_Hub"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Reserve the top game UI layers only during interaction. The watermark
+-- keeps its own higher layer so it remains a usable menu shortcut.
+local pointer={}
+do
+    local regularOrder=ScreenGui.DisplayOrder
+    local frontOrder=2147483646
+    local key="TactixCursor_"..tostring(pointer)
+    local oldBehavior,oldIcon
+    local closed=false
+    local shield=Instance.new("ScreenGui")
+    shield.Name="TactixInputLayer"
+    shield.ResetOnSpawn=false
+    shield.ScreenInsets=Enum.ScreenInsets.None
+    shield.DisplayOrder=frontOrder-2
+    shield.Enabled=false
+    local catcher=Instance.new("TextButton")
+    catcher.Name="MenuMouseShield"
+    catcher.Text=""
+    catcher.Size=UDim2.fromScale(1,1)
+    catcher.BackgroundTransparency=1
+    catcher.AutoButtonColor=false
+    catcher.Selectable=false
+    catcher.Active=true
+    catcher.Modal=true
+    catcher.Parent=shield
+    shield.Parent=ScreenGui.Parent
+    local function freeMouse()
+        if not pointer.active then return end
+        if UserInputService.MouseBehavior~=Enum.MouseBehavior.Default then
+            UserInputService.MouseBehavior=Enum.MouseBehavior.Default
+        end
+        if not UserInputService.MouseIconEnabled then UserInputService.MouseIconEnabled=true end
+    end
+    function pointer.set(on)
+        if closed or pointer.active==on then return end
+        pointer.active=on
+        if on then
+            oldBehavior=UserInputService.MouseBehavior
+            oldIcon=UserInputService.MouseIconEnabled
+            ScreenGui.DisplayOrder=frontOrder
+            if pointer.overlay then pointer.overlay.DisplayOrder=frontOrder-1 end
+            shield.Enabled=true
+            freeMouse()
+            -- Some first-person cameras recapture the cursor every frame.
+            RunService:BindToRenderStep(key,Enum.RenderPriority.Last.Value+2,freeMouse)
+        else
+            RunService:UnbindFromRenderStep(key)
+            shield.Enabled=false
+            if ScreenGui.Parent then ScreenGui.DisplayOrder=regularOrder end
+            if pointer.overlay and pointer.overlay.Parent then pointer.overlay.DisplayOrder=regularOrder-1 end
+            if oldBehavior~=nil then UserInputService.MouseBehavior=oldBehavior end
+            if oldIcon~=nil then UserInputService.MouseIconEnabled=oldIcon end
+        end
+    end
+    function pointer.stop()
+        if closed then return end
+        pointer.set(false)
+        closed=true
+        shield:Destroy()
+    end
+    ScreenGui.Destroying:Connect(pointer.stop)
+    pointer.set(true)
+end
 
 -- Keep service connections together for cleanup. Report a missing event by name.
 local connections = {}
@@ -312,6 +445,7 @@ end
 local function openHub(proceed)
     local place,universe,user=game.PlaceId or 0,game.GameId or 0,LocalPlayer.UserId
     local function denied()
+        if not allowedGame() then return "Game not whitelisted." end
         if Access.DenyAll then return "Loading is disabled." end
         if Access.Users[user] then return "Access denied for this account." end
         if Access.Games[universe] then return "Access denied for this experience." end
@@ -497,6 +631,7 @@ local function openHub(proceed)
     quit.Activated:Connect(function()
         if closed then return end
         stop()
+        pointer.stop()
         ScreenGui:Destroy()
     end)
     go.Activated:Connect(function()
@@ -1068,7 +1203,7 @@ end
 local drag, touchAim, mouseAim
 -- Keep the actual right-button input separate from fire and menu clicks.
 listen(UserInputService, "InputBegan", function(input)
-    if input.UserInputType == Config.AimKey and focused and not UserInputService:GetFocusedTextBox() then
+    if not pointer.active and input.UserInputType == Config.AimKey and focused and not UserInputService:GetFocusedTextBox() then
         mouseAim = input
     end
 end)
@@ -1097,7 +1232,9 @@ local function toggleMenu()
     hideSearch()
     disarm()
     drag = nil
+    mouseAim,touchAim=nil,nil
     menu.Visible = not menu.Visible
+    pointer.set(menu.Visible)
     view.backdrop()
 end
 local markMoved = false
@@ -1886,6 +2023,7 @@ do
         drag=nil
         editor.Visible=on
         menu.Visible=not on
+        pointer.set(true) -- moving the alert window still requires the cursor
         view.backdrop()
         lock.Text=on and "Moving" or "Locked"
         view.tickFeed(0)
@@ -3074,6 +3212,7 @@ overlay.ResetOnSpawn = false
 overlay.ScreenInsets = Enum.ScreenInsets.None
 overlay.DisplayOrder = ScreenGui.DisplayOrder - 1
 overlay.Parent = ScreenGui.Parent
+pointer.overlay=overlay
 -- Full-screen decoration shares the inset-free layer below the interactive menu.
 do
     local shade=element("Frame",overlay,"MenuDim",0,0,0,0,rgb(0,0,0))
@@ -4114,7 +4253,7 @@ local function render(dt)
         previousRadius,view.drawnShape,view.drawnTheme=Config.FovRadius,pref.shape,pref.theme
         view.drawFov(previousRadius)
     end
-    local held = focused and Config.AimEnabled and not UserInputService:GetFocusedTextBox()
+    local held = not pointer.active and focused and Config.AimEnabled and not UserInputService:GetFocusedTextBox()
         and aimDown()
     local character = LocalPlayer.Character
     local own = character and character:FindFirstChildOfClass("Humanoid")
@@ -4231,6 +4370,7 @@ local stopped = false
 local function cleanup()
     if stopped then return end
     stopped = true
+    pointer.stop()
     view.stopFeed()
     pref.restoreSky()
     pref.save()
@@ -4548,7 +4688,7 @@ do
     go.Activated:Connect(submit)
     field.FocusLost:Connect(function(enter) if enter then submit() end end)
     cancel.Activated:Connect(function()
-        if not done then done=true resizeConn:Disconnect() ScreenGui:Destroy() end
+        if not done then done=true resizeConn:Disconnect() pointer.stop() ScreenGui:Destroy() end
     end)
 end
 end
