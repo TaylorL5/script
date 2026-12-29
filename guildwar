@@ -128,7 +128,7 @@ do
     -- Retain the previous storage name for existing profiles.
     local path="TsHub_"..tostring(LocalPlayer.UserId).."_v3.json"
     local cache="TsHubAutoV3"
-    local attrs={"GW_ShowMark","GW_ShowKeys","TsHubNotify"}
+    local attrs={"GW_ShowMark","GW_ShowKeys","TsHubNotify","TxAimStatus","TxSpotify"}
     local disk=type(readfile)=="function" and type(writefile)=="function"
     local raw=LocalPlayer:GetAttribute(cache)
     if not raw and disk then
@@ -218,6 +218,8 @@ pref.schemes={
 }
 pref.tone=pref.schemes[pref.theme]
 mint,surface=pref.tone[1],pref.tone[17]
+Config.ShowMusic=LocalPlayer:GetAttribute("TxSpotify")==true
+Config.ShowAimStatus=LocalPlayer:GetAttribute("TxAimStatus")~=false
 Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
 local menu = element("Frame", ScreenGui, "Menu", 14, 52, 976, 622, nil)
 local scale = Instance.new("UIScale")
@@ -337,18 +339,32 @@ markLayer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 markLayer.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 markLayer.DisplayOrder = ScreenGui.DisplayOrder+1
 markLayer.Parent = ScreenGui.Parent
-local mark = element("TextButton",markLayer,"Watermark",0,6,140,27,rgb(9,10,12),6)
+local mark = element("TextButton",markLayer,"Watermark",0,6,324,30,rgb(9,10,12),10)
 mark.AutoButtonColor = false
 edge(mark)
 local markScale = Instance.new("UIScale")
 markScale.Parent = mark
 mark.BackgroundTransparency=0.08
-local logo=caption(mark,brand,10,0,51,27,14)
+local logo=caption(mark,brand,10,0,51,30,14)
 logo.TextColor3=mint
 
-element("Frame",mark,"Divider",65,7,1,13,rgb(93,96,101))
-local fpsText=label(mark,"FPS: —",76,0,61,27,12,ink)
+element("Frame",mark,"Divider",65,8,1,14,rgb(93,96,101))
+local fpsText=label(mark,"FPS: —",76,0,63,30,12,ink)
 fpsText.Name="MarkFPS"
+do
+    for _,x in ipairs({141,239}) do element("Frame",mark,"Divider",x,8,1,14,rgb(93,96,101)) end
+    local population=label(mark,"Players",146,0,88,30,12,ink)
+    population.Name="MarkPlayers"
+    population.TextXAlignment=Enum.TextXAlignment.Center
+    local clock=caption(mark,"--:--:--",242,0,78,30,12)
+    clock.Name="MarkTime"
+    clock.TextXAlignment=Enum.TextXAlignment.Center
+    function pref.markStats(count)
+        population.Text="Players "..count
+        clock.Text=DateTime and DateTime.now():FormatLocalTime("HH:mm:ss","en-us") or os.date("%H:%M:%S")
+    end
+    pref.markStats(#Players:GetPlayers().."/"..Players.MaxPlayers)
+end
 -- Draw every label above the bar, including on clients using global layering.
 for _,child in ipairs(mark:GetChildren()) do
     if child:IsA("GuiObject") then child.ZIndex = 2 end
@@ -685,6 +701,7 @@ do
         local human = rig and rig:FindFirstChildOfClass("Humanoid")
         speed.Text = human and human.WalkSpeed and string.format("%.1f studs/s",human.WalkSpeed) or "—"
         fpsText.Text="FPS: "..fps
+        pref.markStats(values[4].Text)
     end
 end
 local modeButtons = {}
@@ -809,10 +826,10 @@ local placeKeys = function() end
 local function placeMark()
     local size = markLayer.AbsoluteSize
     if size.X <= 0 or size.Y <= 0 then return end
-    markScale.Scale = math.clamp((size.X-16)/140,0.1,1)
-    if docked then markX, markY = size.X-140*markScale.Scale-8, 6 end
-    markX = math.clamp(markX, 0, math.max(0, size.X - 140*markScale.Scale))
-    markY = math.clamp(markY, 0, math.max(0, size.Y - 27*markScale.Scale))
+    markScale.Scale = math.clamp((size.X-16)/324,0.1,1)
+    if docked then markX, markY = size.X-324*markScale.Scale-8, 6 end
+    markX = math.clamp(markX, 0, math.max(0, size.X - 324*markScale.Scale))
+    markY = math.clamp(markY, 0, math.max(0, size.Y - 30*markScale.Scale))
     mark.Position = UDim2.fromOffset(math.floor(markX), math.floor(markY))
 end
 listen(markLayer,"Changed",function(k) if k=="AbsoluteSize" then placeMark() end end)
@@ -926,6 +943,74 @@ listen(UserInputService, "InputEnded", function(input)
 end)
 
 local refreshers = {}
+do
+    local window=element("Frame",markLayer,"SpotifyWindow",0,45,282,66,rgb(9,10,12),13)
+    view.musicWindow=window
+    window.Active=true
+    window.Visible=Config.ShowMusic
+    edge(window)
+    local zoom=Instance.new("UIScale")
+    zoom.Parent=window
+    local green=rgb(83,226,141)
+    local icon=element("Frame",window,"Audio",10,12,42,42,rgb(18,43,32),10)
+    for i,h in ipairs({10,20,27,16,9}) do
+        element("Frame",icon,"Bar",7+i*5-3,21-h/2,3,h,green,2)
+    end
+    local title=caption(window,"Spotify",63,8,208,25,15)
+    title.Name="TrackTitle"
+    local artist=label(window,"Waiting for Spotify",63,33,208,22,12,rgb(193,198,204))
+    artist.Name="TrackArtist"
+    artist.TextTruncate=Enum.TextTruncate.AtEnd
+    local x,y
+    local function place()
+        local size=markLayer.AbsoluteSize
+        if size.X<=0 or size.Y<=0 then return end
+        zoom.Scale=math.clamp((size.X-16)/282,0.1,1)
+        local right=math.max(0,size.X-282*zoom.Scale)
+        window.Position=UDim2.fromOffset(math.clamp(x or right-8,0,right),math.clamp(y or 46,0,math.max(0,size.Y-66*zoom.Scale)))
+    end
+    place()
+    listen(markLayer,"Changed",function(k) if k=="AbsoluteSize" then place() end end)
+    draggable(window,function(origin)
+        local pos=window.Position
+        return function(p)
+            x,y=pos.X.Offset+p.X-origin.X,pos.Y.Offset+p.Y-origin.Y
+            place()
+        end
+    end)
+    local http=game:GetService("HttpService")
+    local elapsed,busy=2,false
+    local function readSong()
+        if type(readfile)~="function" then return "Spotify","Local file access unavailable" end
+        local raw=readfile("TactixSpotify.json")
+        if type(raw)~="string" or #raw>8192 then return end
+        local track=http:JSONDecode(raw)
+        if type(track)~="table" or type(track.time)~="number" or math.abs(os.time()-track.time)>12 then return end
+        if type(track.title)~="string" or track.title=="" then return "Spotify","No desktop track playing" end
+        local by=type(track.artist)=="string" and track.artist or ""
+        return track.title,(track.playing==true and "Spotify" or "Paused")..(by~="" and "  ·  "..by or "")
+    end
+    function view.musicTick(dt)
+        if not Config.ShowMusic then return end
+        elapsed=elapsed+dt
+        if busy or elapsed<2 then return end
+        elapsed,busy=0,true
+        task.defer(function()
+            local ok,name,by=pcall(readSong)
+            busy=false
+            if not window.Parent or not Config.ShowMusic then return end
+            if ok and name then title.Text,artist.Text=name,by
+            else title.Text,artist.Text="Spotify","Waiting for desktop helper" end
+        end)
+    end
+    function view.showMusic()
+        window.Visible=Config.ShowMusic
+        elapsed=2
+        place()
+        view.musicTick(0)
+    end
+end
+
 local function toggle(page,y,text,key,name,x,change,rowHeight)
     local half=x~=nil
     local width=half and 210 or 430
@@ -1264,16 +1349,27 @@ toggle(display,0,"Watermark","Watermark","TglMark",0,function()
     docked=true
     placeMark()
     mark.Visible=Config.Watermark
-end)
+end,32)
 mark.Visible=Config.Watermark
 toggle(display,0,"Keybinds","KeyList","TglKeys",220,function()
     LocalPlayer:SetAttribute("GW_ShowKeys",Config.KeyList)
-end)
-element("Frame",display,"Divider",215,12,1,24,dim)
-rule(display,16,48,398)
-toggle(display,48,"Notifications","Notifications","TglNotifications",nil,function()
+end,32)
+for i=0,1 do element("Frame",display,"Divider",215,i*32+7,1,18,dim) end
+rule(display,16,32,398)
+toggle(display,32,"Notifications","Notifications","TglNotifications",0,function()
     LocalPlayer:SetAttribute("TsHubNotify",Config.Notifications)
-end)
+end,32)
+toggle(display,32,"Aim status","ShowAimStatus","TglAimStatus",220,function()
+    LocalPlayer:SetAttribute("TxAimStatus",Config.ShowAimStatus)
+    view.aimStatus.Visible=Config.ShowAimStatus
+    pref.save()
+end,32)
+rule(display,16,64,398)
+toggle(display,64,"Spotify window","ShowMusic","TglSpotify",nil,function()
+    LocalPlayer:SetAttribute("TxSpotify",Config.ShowMusic)
+    view.showMusic()
+    pref.save()
+end,32)
 rule(display,16,96,398)
 slider(98,"Camera FOV","CameraFov",0,120,1,"%.0f°",display)
 section(settings,"SHORTCUTS",193)
@@ -2679,6 +2775,8 @@ end
 local previousRadius
 
 local status = element("TextLabel", ScreenGui, "AimStatus", 0, 0, 240, 30, panel, 15)
+view.aimStatus=status
+status.Visible=Config.ShowAimStatus
 status.AnchorPoint = Vector2.new(0.5, 1)
 status.Position = UDim2.new(0.5, 0, 1, -10)
 status.TextColor3 = mint
@@ -3122,7 +3220,8 @@ do
     each(display,function(o,x,y)
         if y>=98 then place(o,x,y+24)
         elseif y>=96 then place(o,x,y+20)
-        elseif y>=48 then place(o,x,y+10)
+        elseif y>=64 then place(o,x,y+15)
+        elseif y>=32 then place(o,x,y+10)
         else place(o,x,y+5) end
     end)
     local themes=find(settingsHost,"ThemesPanel")
@@ -3227,6 +3326,8 @@ do
     local function build()
         addLayer(content,0.32,true)
         addLayer(sidebar,0.27,true)
+        addLayer(mark,0.29,true)
+        addLayer(view.musicWindow,0.26,true)
         addLayer(view.side,0.26,true)
         addLayer(strip,0.42)
         for _,card in ipairs(view.glassCards) do
@@ -3600,6 +3701,7 @@ local function render(dt)
     pref.elapsed=(pref.elapsed or 0)+dt
     if pref.elapsed>=0.6 and not drag then pref.elapsed=0 pref.save() end
     refreshSession(dt)
+    view.musicTick(dt)
     updateFriends(dt)
     refreshNotices(dt)
     expireConfirmation()
