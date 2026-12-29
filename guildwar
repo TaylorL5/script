@@ -7,7 +7,7 @@ local Players = game:GetService("Players")
 -- WHITELIST: replace an example ID and remove its leading -- to enable it.
 -- When enabled, an empty whitelist blocks every game. Either list can grant access.
 local Whitelist = {
-    Enabled = false, -- Set to false to skip the whitelist. The key and deny list still apply.
+    Enabled = false, -- Set to true to restore the whitelist. The key and deny list still apply.
     Places = { -- The number after /games/ in a Roblox game link
         -- [123456789] = true,
     },
