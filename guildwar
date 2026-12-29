@@ -4546,7 +4546,7 @@ do
         showHub()
         return
     end
-    local card=element("Frame",ScreenGui,"Access",0,0,382,506,rgb(3,3,4),17)
+    local card=element("Frame",ScreenGui,"Access",0,0,416,416,rgb(6,6,9),10)
     card.AnchorPoint=Vector2.new(0.5,0.5)
     card.Position=UDim2.new(0.5,0,0.5,34)
     motion(card,0.66,{Position=UDim2.fromScale(0.5,0.5)},Enum.EasingStyle.Back)
@@ -4554,7 +4554,7 @@ do
     fit.Parent=card
     local function resize()
         local size=ScreenGui.AbsoluteSize
-        fit.Scale=math.clamp(math.min((size.X-28)/382,(size.Y-28)/506),0.1,1)
+        fit.Scale=math.clamp(math.min((size.X-28)/416,(size.Y-28)/416),0.1,1)
     end
     resize()
     local resizeConn=ScreenGui.Changed:Connect(function(k) if k=="AbsoluteSize" then resize() end end)
@@ -4566,49 +4566,58 @@ do
         element("Frame",parent,"Stem",x+7,y+4,12,2,ink,1).Rotation=-45
         element("Frame",parent,"Tooth",x+14,y+3,6,2,ink,1).Rotation=45
     end
-    local cancel=element("TextButton",card,"Cancel",337,9,35,35)
-    cancel.Text,cancel.TextSize,cancel.TextColor3="×",21,muted
-    local badge=element("Frame",card,"Badge",166,20,50,50,rgb(16,16,19),25)
-    outline(badge,dim)
-    badge.Rotation=-135
+    local accent=pref.tone[1]
+    local contrast=rgb(211,212,221)
+    -- Thin exposed lower edge and a light-catching upper lip.
+    local base=element("Frame",card,"BaseEdge",4,414,408,6,rgb(16,16,21),3)
+    base.ZIndex=0
+    element("Frame",card,"Lip",10,0,396,1,ink).BackgroundTransparency=0.65
+    local cancel=element("TextButton",card,"Cancel",356,27,36,36,rgb(25,25,30),6)
+    cancel.Text,cancel.TextSize,cancel.TextColor3="×",21,contrast
+    local badge=element("Frame",card,"Badge",24,22,46,46,pref.tone[2],8)
+    outline(badge,accent).Transparency=0.58
+    badge.Rotation=-90
     motion(badge,0.58,{Rotation=0},Enum.EasingStyle.Quart)
-    element("Frame",badge,"Diamond",15,15,20,20,ink,3).Rotation=45
-    element("Frame",badge,"Core",21,21,8,8,panel,1).Rotation=45
-    center(card,brand,0,78,382,29,22,ink).Font=Enum.Font.BuilderSansBold
-    center(card,"Enter your key to continue",0,108,382,19,13,muted)
-    local pill=element("Frame",card,"Status",139,135,104,22,rgb(32,29,53),11)
-    element("Frame",pill,"Dot",11,8,6,6,mint,3)
-    center(pill,"Local access",19,0,79,22,11,mint)
-    keyIcon(card,26,178)
-    label(card,"ACCESS KEY",55,175,180,22,11,muted).Font=Enum.Font.BuilderSansBold
-    local entry=element("Frame",card,"Entry",24,204,334,43,rgb(15,15,18),9)
-    local border=outline(entry,dim)
-    local field=element("TextBox",entry,"AccessKey",14,0,306,43)
+    element("Frame",badge,"Diamond",13,13,20,20,accent,3).Rotation=45
+    element("Frame",badge,"Core",19,19,8,8,panel,1).Rotation=45
+    label(card,brand,84,20,255,28,22,ink).Font=Enum.Font.BuilderSansBold
+    local pill=element("Frame",card,"Status",84,48,160,20)
+    element("Frame",pill,"Dot",1,7,6,6,accent,3)
+    label(pill,"Local access",14,0,144,20,12,contrast)
+    element("Frame",card,"HeaderLine",24,86,368,1,ink).BackgroundTransparency=0.84
+    label(card,"Access key",24,100,368,24,15,ink).Font=Enum.Font.BuilderSansBold
+    local entry=element("Frame",card,"Entry",24,132,368,48,rgb(12,12,17),6)
+    local border=outline(entry,rgb(70,70,78))
+    keyIcon(entry,16,15)
+    local field=element("TextBox",entry,"AccessKey",48,0,304,48)
     field.Text,field.PlaceholderText="","Enter your access key"
     field.TextXAlignment=Enum.TextXAlignment.Left
     field.TextColor3,field.PlaceholderColor3=ink,muted
-    field.Font,field.TextSize=Enum.Font.BuilderSansMedium,14
+    field.Font,field.TextSize=Enum.Font.BuilderSansMedium,15
     field.ClearTextOnFocus=false
-    local go=element("TextButton",card,"Unlock",24,257,334,42,ink,9)
+    local go=element("TextButton",card,"Unlock",24,192,368,48,ink,6)
     go.Text,go.TextColor3,go.Font="Verify key",panel,Enum.Font.BuilderSansBold
-    center(go,"→",293,0,32,42,18,panel)
-    local hint=center(card,"Keys are case-sensitive.",15,301,352,29,12,muted)
-    local help=element("TextButton",card,"KeyHelp",24,336,162,73,rgb(20,20,24),9)
-    local clear=element("TextButton",card,"ClearKey",196,336,162,73,rgb(20,20,24),9)
-    outline(element("Frame",help,"Ring",72,12,18,18,nil,9),ink)
-    center(help,"?",72,11,18,20,14,ink).Font=Enum.Font.BuilderSansBold
-    keyIcon(clear,71,13)
-    for _,pair in ipairs({{help,"Key help","How to unlock"},{clear,"Clear key","Start again"}}) do
-        center(pair[1],pair[2],0,32,162,19,13,ink).Font=Enum.Font.BuilderSansBold
-        center(pair[1],pair[3],0,51,162,16,11,muted)
-    end
+    go.TextSize=15
+    center(go,"→",325,0,32,48,20,panel)
+    local hint=center(card,"Keys are case-sensitive.",24,244,368,32,12,contrast)
+    hint.TextWrapped=true
+    local help=element("TextButton",card,"KeyHelp",24,282,178,46,rgb(22,22,28),6)
+    local clear=element("TextButton",card,"ClearKey",214,282,178,46,rgb(22,22,28),6)
+    outline(element("Frame",help,"Ring",39,15,16,16,nil,8),contrast)
+    center(help,"?",39,14,16,18,13,ink).Font=Enum.Font.BuilderSansBold
+    keyIcon(clear,38,14)
+    label(help,"Key help",68,0,104,46,14,ink).Font=Enum.Font.BuilderSansMedium
+    label(clear,"Clear key",68,0,104,46,14,ink).Font=Enum.Font.BuilderSansMedium
     local done=false
-    local glass=element("TextButton",card,"KeyGlass",24,419,334,44,rgb(20,20,24),10)
-    local title=label(glass,"Liquid Glass",15,0,196,44,14,ink)
-    title.Font=Enum.Font.BuilderSansMedium
-    local track=element("Frame",glass,"GlassSwitch",275,10,44,24,dim,12)
+    local glass=element("TextButton",card,"KeyGlass",24,344,368,48,rgb(22,22,28),6)
+    label(glass,"Liquid Glass",16,0,196,48,14,ink).Font=Enum.Font.BuilderSansMedium
+    local track=element("Frame",glass,"GlassSwitch",308,12,44,24,dim,12)
     local knob=element("Frame",track,"GlassKnob",3,3,18,18,ink,9)
-    local state=center(glass,"",220,0,50,44,12,muted)
+    local state=center(glass,"",257,0,44,48,12,muted)
+    if field.Focused then
+        field.Focused:Connect(function() if not done then border.Color=accent end end)
+        field.FocusLost:Connect(function() if not done then border.Color=dim end end)
+    end
     local layers,reflections={},{}
     local add=glassPainter(layers,reflections)
     add(card,0.26,true)
@@ -4616,13 +4625,13 @@ do
     local function paintGlass(animate)
         local on=pref.glass
         state.Text=on and "On" or "Off"
-        state.TextColor3=on and mint or muted
+        state.TextColor3=on and accent or muted
         local function apply(host,props)
             if animate then motion(host,0.18,props)
             else for k,v in pairs(props) do host[k]=v end end
         end
-        apply(track,{BackgroundColor3=on and mint or rgb(61,61,68)})
-        apply(knob,{Position=UDim2.fromOffset(on and 23 or 3,3)})
+        apply(track,{BackgroundColor3=on and accent or rgb(61,61,68)})
+        apply(knob,{BackgroundColor3=on and panel or ink,Position=UDim2.fromOffset(on and 23 or 3,3)})
         for _,layer in ipairs(layers) do
             layer.film.Visible=on
             apply(layer.host,{BackgroundTransparency=on and layer.alpha or layer.base})
@@ -4639,9 +4648,8 @@ do
         pref.glass=not pref.glass
         paintGlass(true)
     end)
-    center(card,brand.."   /   Local verification",0,473,382,22,11,muted)
     help.Activated:Connect(function()
-        hint.Text,hint.TextColor3="Enter the key exactly as given, then press Enter or Verify key.",ink
+        hint.Text,hint.TextColor3="Type your key exactly as given, then press Enter.",ink
     end)
     clear.Activated:Connect(function()
         field.Text=""
@@ -4651,7 +4659,7 @@ do
     end)
     field.Changed:Connect(function(property)
         if property=="Text" and field.Text~="" then
-            border.Color=dim
+            border.Color=accent
             hint.Text,hint.TextColor3="Keys are case-sensitive.",muted
         end
     end)
