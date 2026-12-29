@@ -5,19 +5,19 @@ local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 
 -- WHITELIST: replace an example ID and remove its leading -- to enable it.
--- An empty whitelist blocks every game. Either list can grant access.
+-- When enabled, an empty whitelist blocks every game. Either list can grant access.
 local Whitelist = {
+    Enabled = false, -- Set to false to skip the whitelist. The key and deny list still apply.
     Places = { -- The number after /games/ in a Roblox game link
-        -- [85144937817055] = true,
-        -- [85144937817055] = true,
+        -- [123456789] = true,
     },
     Games = { -- Universe ID (game.GameId), allowing every place in the experience
-        -- [10773075885] = true,
-        -- [10773075885] = true,
+        -- [987654321] = true,
     },
 }
 
 local function allowedGame()
+    if Whitelist.Enabled == false then return true end
     local place,universe=game.PlaceId,game.GameId
     return (type(place)=="number" and place>0 and Whitelist.Places[place]==true)
         or (type(universe)=="number" and universe>0 and Whitelist.Games[universe]==true)
