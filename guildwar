@@ -6,6 +6,8 @@ local Players = game:GetService("Players")
 
 -- CONFIGURATION
 local Config = {
+    DimStrength = 56,
+    ParticleSize = 3,
     AimEnabled = true,
     HitChance = 100, -- chance of camera assist per aim press
     EspEnabled = true,
@@ -192,6 +194,12 @@ do
                     end
                 end
             end
+            local function bounded(value,low,high,fallback)
+                if type(value)~="number" or value~=value then return fallback end
+                return math.floor(math.clamp(value,low,high)+0.5)
+            end
+            Config.DimStrength=bounded(data.dimStrength,0,100,56)
+            Config.ParticleSize=bounded(data.particleSize,1,12,3)
             pref.dim=data.dim~=false
             pref.particles=data.particles~=false
             pref.glass=data.glass==true
@@ -240,7 +248,7 @@ do
         local extra={}
         for _,k in ipairs(attrs) do extra[k]=LocalPlayer:GetAttribute(k) end
         local ok,text=pcall(function()
-            return http:JSONEncode({version=3,feed=pref.feed,glass=pref.glass,dim=Config.MenuDim,particles=Config.MenuParticles,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),extra=extra,
+            return http:JSONEncode({version=3,feed=pref.feed,glass=pref.glass,dim=Config.MenuDim,dimStrength=Config.DimStrength,particleSize=Config.ParticleSize,particles=Config.MenuParticles,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),extra=extra,
                 sky=pref.sky,tint=Config.SkyTint,strength=Config.SkyStrength})
         end)
         if not ok then pref.status.Text="Autosave unavailable" return end
@@ -297,6 +305,7 @@ do
     local fit = Instance.new("UIScale")
     fit.Parent = host
     local cards, queue = {}, {}
+    pref.noticeCards=cards
     for i=1,2 do
         local card = element("Frame",host,"Notice"..i,0,124-62*i,292,56,panel,9)
         card.Visible = false
@@ -2085,14 +2094,13 @@ do
         element("Frame",sw,"Rail",10,22,60,5,rgb(46,46,51),2)
         element("Frame",sw,"Fill",10,22,37,5,pref.schemes[n][7],2)
         element("Frame",sw,"Line",10,35,42,3,rgb(88,88,91),1)
-        caption(b,style,111,6,201,24,16)
-        label(b,({"Purple accents","Red accents","Monochrome controls"})[n],111,30,204,21,13,muted)
+        local name=caption(b,style,111,6,201,24,16)
+        local description=label(b,({"Purple accents","Red accents","Monochrome controls"})[n],111,30,204,21,13,muted)
         local active=caption(b,"",306,14,105,32,13)
         active.TextXAlignment=Enum.TextXAlignment.Right
-        choices[n]={button=b,active=active}
+        choices[n]={button=b,active=active,name=name,description=description,swatch=sw}
         listen(b,"Activated",function() use(n) end)
     end
-    view.themeNote=view.note(themes,292,"Changing themes keeps your glow and sky colours.").Parent
     Config.LiquidGlass=pref.glass
     local material=group(themes,"Material",233,99)
     toggle(material,0,"Liquid Glass","LiquidGlass","TglGlass",nil,function()
@@ -2108,6 +2116,30 @@ do
     end
     toggle(material,50,"Dim background","MenuDim","TglMenuDim",0,updateBackdrop,49)
     toggle(material,50,"Particles","MenuParticles","TglParticles",220,updateBackdrop,49)
+    local controls=group(themes,"BackdropControls",213,119)
+    rule(controls,16,59,398)
+    slider(1,"Dim strength","DimStrength",0,100,1,"%.0f%%",controls,function()
+        view.adjustDim()
+    end)
+    slider(61,"Particle size","ParticleSize",1,12,1,"%.0f px",controls,function()
+        view.adjustParticles()
+    end)
+    function view.fitThemes(wide)
+        for n,c in ipairs(choices) do
+            c.button.Position=UDim2.fromOffset(wide and 0 or (n-1)*146,wide and 29+(n-1)*67 or 29)
+            c.button.Size=UDim2.fromOffset(wide and 430 or 138,60)
+            c.swatch.Visible=wide
+            c.description.Visible=wide
+            c.name.Position=UDim2.fromOffset(wide and 111 or 0,6)
+            c.name.Size=UDim2.fromOffset(wide and 201 or 138,24)
+            c.name.TextXAlignment=wide and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
+            c.active.Position=UDim2.fromOffset(wide and 306 or 0,wide and 14 or 27)
+            c.active.Size=UDim2.fromOffset(wide and 105 or 138,32)
+            c.active.TextXAlignment=wide and Enum.TextXAlignment.Right or Enum.TextXAlignment.Center
+        end
+        material.Position=UDim2.fromOffset(0,wide and 233 or 101)
+        controls.Position=UDim2.fromOffset(wide and 446 or 0,213)
+    end
     paint()
     switch(false)
 end
@@ -2811,7 +2843,10 @@ do
     local shade=element("Frame",overlay,"MenuDim",0,0,0,0,rgb(0,0,0))
     shade.Size=UDim2.fromScale(1,1)
     shade.ZIndex=20
-    shade.BackgroundTransparency=0.44
+    function view.adjustDim()
+        shade.BackgroundTransparency=(100-Config.DimStrength)/100
+    end
+    view.adjustDim()
     shade.Active=false
     local sky=element("Frame",overlay,"MenuParticles",0,0,0,0)
     sky.Size=shade.Size
@@ -2820,6 +2855,17 @@ do
     sky.ClipsDescendants=true
     local dots={}
     local elapsed,clock,count=0,0,0
+    -- Scale the three depth bands without disturbing their position or phase.
+    local function diameter(depth)
+        local fraction=depth>0.88 and 1 or depth>0.44 and 2/3 or 1/3
+        return math.max(1,math.floor(Config.ParticleSize*fraction+0.5))
+    end
+    function view.adjustParticles()
+        for _,d in ipairs(dots) do
+            local width=diameter(d.depth)
+            d.dot.Size=UDim2.fromOffset(width,width)
+        end
+    end
     local function resize()
         local size=overlay.AbsoluteSize
         local target=math.clamp(math.floor(size.X*size.Y/24000),16,84)
@@ -2827,8 +2873,8 @@ do
         if count==target then return end
         for i=#dots+1,target do
             local depth=(i*0.41421356)%1
-            local width=depth>0.88 and 3 or depth>0.44 and 2 or 1
-            local dot=element("Frame",sky,"Mote"..i,0,0,width,width,rgb(239,244,255),width)
+            local width=diameter(depth)
+            local dot=element("Frame",sky,"Mote"..i,0,0,width,width,rgb(239,244,255),12)
             dot.ZIndex=22
             dot.Active=false
             dot.AnchorPoint=Vector2.new(0.5,0.5)
@@ -3355,21 +3401,20 @@ do
     local themes=find(settingsHost,"ThemesPanel")
     place(themes,0,46,876,336)
     title(themes,"Preview",446,0)
-    local sample=extra(group(themes,"LiveTheme",31,250))
-    sample.Position=UDim2.fromOffset(446,31)
-    caption(sample,brand,20,18,390,30,20)
-    label(sample,"Menu appearance",20,49,390,22,13,muted)
-    rule(sample,20,85,390)
-    caption(sample,"Accent colour",20,104,310,26,14)
-    element("Frame",sample,"Accent",382,105,26,26,mint,6)
-    element("Frame",sample,"Rail",20,156,390,5,dim,3)
-    element("Frame",sample,"Progress",20,156,266,5,pref.tone[7],3)
-    element("Frame",sample,"Handle",278,151,15,15,mint,8)
-    local themeName=caption(sample,"",20,189,390,40,16)
+    local sample=extra(group(themes,"LiveTheme",29,135))
+    sample.Position=UDim2.fromOffset(446,29)
+    caption(sample,brand,20,13,258,30,20)
+    local themeName=caption(sample,"",274,13,136,30,15)
+    themeName.TextXAlignment=Enum.TextXAlignment.Right
+    rule(sample,20,55,390)
+    caption(sample,"Accent colour",20,68,310,26,14)
+    element("Frame",sample,"Accent",385,69,24,24,mint,6)
+    element("Frame",sample,"Rail",20,108,390,5,dim,3)
+    element("Frame",sample,"Progress",20,108,266,5,pref.tone[7],3)
+    element("Frame",sample,"Handle",278,103,15,15,mint,8)
     function view.themeName() themeName.Text=({"Violet","Black & Red","Jet Black"})[pref.theme] end
     view.themeName()
-    place(view.themeNote,446,292)
-    extra(view.themeNote)
+    title(themes,"Menu Background",446,182)
     local alerts=view.alerts
     place(alerts,0,46,876,336)
     shift(alerts,0,0,0,52)
@@ -3401,6 +3446,7 @@ do
             entry[1].Size=entry[wide and 5 or 3]
         end
         for _,item in ipairs(desktop) do item.Visible=wide end
+        view.fitThemes(wide)
         view.fitRoster(wide)
     end
     layout()
@@ -3415,6 +3461,7 @@ do
         addLayer(sidebar,0.27,true)
         addLayer(mark,0.29,true)
         addLayer(pref.cornerBrand,0.29,true)
+        for _,notice in ipairs(pref.noticeCards) do addLayer(notice.box,0.29,true) end
         addLayer(view.musicWindow,0.26,true)
         addLayer(view.side,0.26,true)
         addLayer(strip,0.42)
@@ -4000,7 +4047,7 @@ do
         tween:Play()
         return tween
     end
-    motion(shade,0.28,{BackgroundTransparency=0.44})
+    motion(shade,0.28,{BackgroundTransparency=(100-Config.DimStrength)/100})
     local card=element("Frame",ScreenGui,"Access",0,0,382,506,rgb(3,3,4),17)
     card.AnchorPoint=Vector2.new(0.5,0.5)
     card.Position=UDim2.new(0.5,0,0.5,34)
