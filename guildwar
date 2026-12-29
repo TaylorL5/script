@@ -113,7 +113,51 @@ local function label(parent, text, x, y, w, h, size, color)
 end
 
 local brand = "Tactix"
-local function launch()
+local function glassPainter(layers,reflections)
+    local function opacity(points)
+        local keys={}
+        for i,p in ipairs(points) do keys[i]=NumberSequenceKeypoint.new(p[1],p[2]) end
+        return NumberSequence.new(keys)
+    end
+    local function addLayer(host,alpha,outer)
+        local base=host.BackgroundTransparency
+        local radius
+        for _,child in ipairs(host:GetChildren()) do
+            if child:IsA("UICorner") then radius=child.CornerRadius break end
+        end
+        local film=Instance.new("Frame")
+        film.Name="GlassFilm"
+        film.BackgroundColor3=rgb(238,246,255)
+        film.BorderSizePixel=0
+        film.Size=UDim2.fromScale(1,1)
+        film.ZIndex=0
+        film.Active=false
+        film.Selectable=false
+        film.Visible=false
+        if radius then
+            local corner=Instance.new("UICorner")
+            corner.CornerRadius=radius
+            corner.Parent=film
+        end
+        local sheen=Instance.new("UIGradient")
+        sheen.Rotation=outer and 32 or 68
+        sheen.Transparency=opacity({{0,0.82},{0.14,0.93},{0.36,0.98},{0.66,0.995},{0.91,0.954},{1,0.89}})
+        sheen.Parent=film
+        local rim=Instance.new("UIStroke")
+        rim.Color=rgb(244,249,255)
+        rim.Thickness=1
+        rim.Transparency=outer and 0.09 or 0.37
+        rim.Parent=film
+        local light=Instance.new("UIGradient")
+        light.Rotation=42
+        light.Transparency=opacity({{0,0.14},{0.23,0.73},{0.42,0.95},{0.7,0.88},{0.94,0.47},{1,0.25}})
+        light.Parent=rim
+        film.Parent=host
+        if outer then table.insert(reflections,{sheen,light}) end
+        table.insert(layers,{host=host,base=base,film=film,alpha=alpha})
+    end
+    return addLayer
+end
 Config.SkyTint,Config.SkyStrength=false,65
 local pref = {glass=false,feed={size=100,enabled=true,damage=true,dealt=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
 function pref.title()
@@ -209,6 +253,7 @@ do
         else pref.status.Text="Saved for this session" end
     end
 end
+local function launch()
 -- UI colours are separate from the user's glow and sky colours.
 pref.schemes={
     {rgb(145,141,255),rgb(32,29,53),rgb(140,95,244),rgb(121,86,217),rgb(91,86,245),rgb(97,103,241),rgb(99,87,198),
@@ -898,6 +943,7 @@ local function layout()
         left=(size.X-totalWidth*factor)/2
         top=(size.Y-622*factor)/2
     end
+    view.fitScale,view.fitWidth=factor,totalWidth
     scale.Scale = factor
     left = math.clamp(left, 0, math.max(0, size.X-totalWidth*factor))
     top = math.clamp(top, barBottom, math.max(barBottom, size.Y-622*factor))
@@ -3350,48 +3396,7 @@ end
 -- Local glass surfaces. Leave the camera, world lighting and HUD untouched.
 do
     local layers,reflections={},{}
-    local function opacity(points)
-        local keys={}
-        for i,p in ipairs(points) do keys[i]=NumberSequenceKeypoint.new(p[1],p[2]) end
-        return NumberSequence.new(keys)
-    end
-    local function addLayer(host,alpha,outer)
-        local base=host.BackgroundTransparency
-        local radius
-        for _,child in ipairs(host:GetChildren()) do
-            if child:IsA("UICorner") then radius=child.CornerRadius break end
-        end
-        local film=Instance.new("Frame")
-        film.Name="GlassFilm"
-        film.BackgroundColor3=rgb(238,246,255)
-        film.BorderSizePixel=0
-        film.Size=UDim2.fromScale(1,1)
-        film.ZIndex=0
-        film.Active=false
-        film.Selectable=false
-        film.Visible=false
-        if radius then
-            local corner=Instance.new("UICorner")
-            corner.CornerRadius=radius
-            corner.Parent=film
-        end
-        local sheen=Instance.new("UIGradient")
-        sheen.Rotation=outer and 32 or 68
-        sheen.Transparency=opacity({{0,0.82},{0.14,0.93},{0.36,0.98},{0.66,0.995},{0.91,0.954},{1,0.89}})
-        sheen.Parent=film
-        local rim=Instance.new("UIStroke")
-        rim.Color=rgb(244,249,255)
-        rim.Thickness=1
-        rim.Transparency=outer and 0.09 or 0.37
-        rim.Parent=film
-        local light=Instance.new("UIGradient")
-        light.Rotation=42
-        light.Transparency=opacity({{0,0.14},{0.23,0.73},{0.42,0.95},{0.7,0.88},{0.94,0.47},{1,0.25}})
-        light.Parent=rim
-        film.Parent=host
-        if outer then table.insert(reflections,{sheen,light}) end
-        table.insert(layers,{host=host,base=base,film=film,alpha=alpha})
-    end
+    local addLayer=glassPainter(layers,reflections)
     local function build()
         addLayer(content,0.32,true)
         addLayer(sidebar,0.27,true)
@@ -3765,7 +3770,27 @@ end
 
 local appliedRevision = 0
 local previousMode
+-- On first unlock only, expand from the centre with a soft overshoot.
+function view.reveal(t)
+    local remaining=1-t
+    local ease=remaining*remaining*(2.45*remaining-1.45)
+    local factor=view.fitScale or 1
+    local inset=factor*0.13*ease
+    scale.Scale=factor-inset
+    menu.Position=UDim2.fromOffset(left+(view.fitWidth or 976)*inset/2,top+311*inset+32*remaining^3)
+end
+if tweens and view.fitScale then
+    view.introTime=0
+    view.reveal(0)
+end
 local function render(dt)
+    if view.introTime then
+        view.introTime=view.introTime+dt
+        local t=math.min(1,view.introTime/0.46)
+        if drag or not menu.Visible then t=1 end
+        view.reveal(t)
+        if t>=1 then view.introTime=nil end
+    end
     view.drift(dt)
     view.tickFeed(dt)
     pref.elapsed=(pref.elapsed or 0)+dt
@@ -3943,14 +3968,34 @@ end
 
 -- A local convenience lock. Only create the main interface after unlock.
 do
-    local card=element("Frame",ScreenGui,"Access",0,0,382,452,rgb(3,3,4),17)
+    local originalInsets=ScreenGui.ScreenInsets
+    ScreenGui.ScreenInsets=Enum.ScreenInsets.None
+    local shade=element("Frame",ScreenGui,"KeyDim",0,0,0,0,panel)
+    shade.Size=UDim2.fromScale(1,1)
+    shade.ZIndex=0
+    shade.Active=false
+    shade.BackgroundTransparency=1
+    shade.Visible=pref.dim~=false
+    local function motion(item,duration,props,style,direction)
+        if not tweens then
+            for k,v in pairs(props) do item[k]=v end
+            return
+        end
+        local info=TweenInfo.new(duration,style or Enum.EasingStyle.Quad,direction or Enum.EasingDirection.Out)
+        local tween=tweens:Create(item,info,props)
+        tween:Play()
+        return tween
+    end
+    motion(shade,0.28,{BackgroundTransparency=0.44})
+    local card=element("Frame",ScreenGui,"Access",0,0,382,506,rgb(3,3,4),17)
     card.AnchorPoint=Vector2.new(0.5,0.5)
-    card.Position=UDim2.fromScale(0.5,0.5)
+    card.Position=UDim2.new(0.5,0,0.5,34)
+    motion(card,0.42,{Position=UDim2.fromScale(0.5,0.5)},Enum.EasingStyle.Back)
     local fit=Instance.new("UIScale")
     fit.Parent=card
     local function resize()
         local size=ScreenGui.AbsoluteSize
-        fit.Scale=math.clamp(math.min((size.X-28)/382,(size.Y-28)/452),0.1,1)
+        fit.Scale=math.clamp(math.min((size.X-28)/382,(size.Y-28)/506),0.1,1)
     end
     resize()
     local resizeConn=ScreenGui.Changed:Connect(function(k) if k=="AbsoluteSize" then resize() end end)
@@ -3978,6 +4023,8 @@ do
     cancel.Text,cancel.TextSize,cancel.TextColor3="×",21,muted
     local badge=element("Frame",card,"Badge",166,20,50,50,rgb(16,16,19),25)
     outline(badge,dim)
+    badge.Rotation=-135
+    motion(badge,0.58,{Rotation=0},Enum.EasingStyle.Quart)
     element("Frame",badge,"Diamond",15,15,20,20,ink,3).Rotation=45
     element("Frame",badge,"Core",21,21,8,8,panel,1).Rotation=45
     center(card,brand,0,78,382,29,22,ink).Font=Enum.Font.BuilderSansBold
@@ -4008,7 +4055,44 @@ do
         center(pair[1],pair[2],0,32,162,19,13,ink).Font=Enum.Font.BuilderSansBold
         center(pair[1],pair[3],0,51,162,16,11,muted)
     end
-    center(card,"Tactix   /   Local verification",0,417,382,22,11,muted)
+    local done=false
+    local glass=element("TextButton",card,"KeyGlass",24,419,334,44,rgb(20,20,24),10)
+    local title=label(glass,"Liquid Glass",15,0,196,44,14,ink)
+    title.Font=Enum.Font.BuilderSansMedium
+    local track=element("Frame",glass,"GlassSwitch",275,10,44,24,dim,12)
+    local knob=element("Frame",track,"GlassKnob",3,3,18,18,ink,9)
+    local state=center(glass,"",220,0,50,44,12,muted)
+    local layers,reflections={},{}
+    local add=glassPainter(layers,reflections)
+    add(card,0.26,true)
+    for _,host in ipairs({entry,help,clear,glass}) do add(host,0.34,false) end
+    local function paintGlass(animate)
+        local on=pref.glass
+        state.Text=on and "On" or "Off"
+        state.TextColor3=on and mint or muted
+        local function apply(host,props)
+            if animate then motion(host,0.18,props)
+            else for k,v in pairs(props) do host[k]=v end end
+        end
+        apply(track,{BackgroundColor3=on and mint or rgb(61,61,68)})
+        apply(knob,{Position=UDim2.fromOffset(on and 23 or 3,3)})
+        for _,layer in ipairs(layers) do
+            layer.film.Visible=on
+            apply(layer.host,{BackgroundTransparency=on and layer.alpha or layer.base})
+        end
+        if on then
+            local highlight=reflections[1][2]
+            highlight.Rotation=-35
+            motion(highlight,0.68,{Rotation=42},Enum.EasingStyle.Sine)
+        end
+    end
+    paintGlass(false)
+    glass.Activated:Connect(function()
+        if done then return end
+        pref.glass=not pref.glass
+        paintGlass(true)
+    end)
+    center(card,"Tactix   /   Local verification",0,473,382,22,11,muted)
     help.Activated:Connect(function()
         hint.Text,hint.TextColor3="Enter the key exactly as given, then press Enter or Verify key.",ink
     end)
@@ -4024,7 +4108,6 @@ do
             hint.Text,hint.TextColor3="Keys are case-sensitive.",muted
         end
     end)
-    local done=false
     local function submit()
         if done then return end
         if field.Text~="Taylor" then
@@ -4036,8 +4119,26 @@ do
         done=true
         field.Text=""
         resizeConn:Disconnect()
-        card:Destroy()
-        launch()
+        field.TextEditable=false
+        go.Text="Key correct"
+        hint.Text,hint.TextColor3="Opening Tactix…",rgb(103,221,169)
+        motion(go,0.15,{BackgroundColor3=rgb(103,221,169)})
+        border.Color=rgb(103,221,169)
+        motion(badge,0.24,{Rotation=90},Enum.EasingStyle.Quart)
+        local function enter()
+            if not ScreenGui.Parent then return end
+            card:Destroy()
+            shade:Destroy()
+            ScreenGui.ScreenInsets=originalInsets
+            launch()
+        end
+        local function leaveCard()
+            if not ScreenGui.Parent then return end
+            local leave=motion(card,0.23,{Position=UDim2.new(0.5,0,0.5,-38)},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+            motion(fit,0.23,{Scale=fit.Scale*0.85},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+            if leave then leave.Completed:Once(enter) else enter() end
+        end
+        if tweens then task.delay(0.45,leaveCard) else leaveCard() end
     end
     go.Activated:Connect(submit)
     field.FocusLost:Connect(function(enter) if enter then submit() end end)
