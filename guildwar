@@ -989,7 +989,7 @@ do
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
         "settings combat feed alert size damage dealt outgoing bullets hits armour taken hit kill death move themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
-        "friends friend list ignore exclude bots",
+        "friends friend list players ignore exclude",
         "world sky color colour atmosphere tint intensity strength custom hex picker","server rejoin hop low population switch lobby"}
     local results=element("Frame",content,"Results",671,51,228,50,rgb(8,8,9),8)
     view.results=results
@@ -3604,18 +3604,18 @@ end
 
 -- Track humanoids as rigs stream in and out, including NPCs outside Players.
 local tracked = {}
--- Player identity survives character respawns. NPC choices belong to one model only.
+-- Store exclusions by player so character respawns keep the selection.
 local marked = setmetatable({}, {__mode="k"})
 local function isFriend(model,player)
-    return marked[player or model] == true or marked[model] == true
+    return player ~= nil and marked[player] == true
 end
 local updateFriends
 do
     local page = pages[8]
-    section(page,"ROSTER",0)
+    section(page,"PLAYERS",0)
     local filter = element("TextBox",page,"FriendSearch",0,26,270,38,surface,9)
     filter.Font,filter.TextSize = Enum.Font.BuilderSansMedium,14
-    filter.Text,filter.PlaceholderText = "","Find a player or bot"
+    filter.Text,filter.PlaceholderText = "","Search players by name or @username"
     filter.TextColor3,filter.PlaceholderColor3 = ink,muted
     filter.ClearTextOnFocus=false
     filter.TextXAlignment=Enum.TextXAlignment.Left
@@ -3631,14 +3631,14 @@ do
     local rows,ids = {},setmetatable({},{__mode="k"})
     local serial,first,elapsed = 0,1,0
     local onlyMarked=false
-    local empty = label(page,"No matching characters",0,170,430,50,15,muted)
+    local empty = label(page,"No matching players",0,170,430,50,15,muted)
     empty.TextXAlignment = Enum.TextXAlignment.Center
     local prev = element("TextButton",page,"FriendPrevious",0,326,70,32,surface,8)
     local nextPage = element("TextButton",page,"FriendNext",360,326,70,32,surface,8)
     prev.Text, nextPage.Text = "Back","Next"
     local counter = label(page,"",76,326,278,32,13,muted)
     counter.TextXAlignment = Enum.TextXAlignment.Center
-    label(page,"Bot exclusions expire when the bot despawns.",0,362,430,20,12,muted).TextXAlignment=Enum.TextXAlignment.Center
+    label(page,"Friends are excluded from aim assist.",0,362,430,20,12,muted).TextXAlignment=Enum.TextXAlignment.Center
     local function identity(obj)
         if not ids[obj] then serial=serial+1 ids[obj]=serial end
         return ids[obj]
@@ -3646,21 +3646,20 @@ do
     for i=1,10 do
         local offset=(i-1)%5
         local row = element("Frame",i<=5 and roster or second,"FriendRow"..i,0,1+offset*47,430,47,nil)
-        if offset>0 then rule(row,14,0,402) end
+        local divider=offset>0 and element("Frame",row,"Divider",14,0,402,1,dim)
         local avatarChip=element("TextLabel",row,"Initial",13,8,32,32,rgb(30,30,33),16)
         avatarChip.TextColor3=mint
         local title = caption(row,"",56,3,245,22,14)
         local detail = label(row,"",56,24,245,19,12,muted)
         detail.TextTruncate=Enum.TextTruncate.AtEnd
         local button = element("TextButton",row,"FriendToggle"..i,310,8,106,30,panel,8)
-        local slot = {avatar=avatarChip,row=row,title=title,detail=detail,button=button}
+        local slot = {rule=divider,avatar=avatarChip,row=row,title=title,detail=detail,button=button}
         rows[i]=slot
         listen(button,"Activated",function()
             local e=slot.entry
             if not e then return end
-            local key=e.player or e.model
+            local key=e.player
             local on=not isFriend(e.model,e.player)
-            if e.model then marked[e.model]=nil end
             marked[key]=on or nil
             notify(e.title..(on and " added to Friends" or " removed from Friends"),nil,"friends")
             refreshFriends(0)
@@ -3669,44 +3668,52 @@ do
     local total=0
     refreshFriends=function(reset)
         if reset==1 then first=1 end
-        local entries,seen = {},{}
-        local query = filter.Text:lower():match("^%s*(.-)%s*$")
-        local function add(model,player)
-            if player==LocalPlayer or (model and model==LocalPlayer.Character) then return end
-            local key=player or model
-            if not key or seen[key] then return end
-            seen[key]=true
-            local id=identity(key)
+        local entries={}
+        local query=filter.Text:lower():match("^%s*(.-)%s*$")
+        -- Only the Players service supplies roster entries, even while respawning.
+        for _,player in ipairs(Players:GetPlayers()) do
+            local title=player.DisplayName or player.Name
+            local handle="@"..player.Name
+            local model=player.Character
             local friend=isFriend(model,player)
-            if onlyMarked and not friend then return end
-            local title=player and (player.DisplayName or player.Name) or model.Name
-            local detail=player and ("Player   ·   @"..player.Name) or ("Bot   ·   #"..id)
-            local root=model and (part(model,"HumanoidRootPart") or part(model,"Torso") or part(model,"Head") or model.PrimaryPart)
-            local cam=workspace.CurrentCamera
-            if root and cam then detail=detail.."   ·   "..math.floor((cam.CFrame.Position-root.Position).Magnitude+0.5).." studs" end
-            if query~="" and not (title.." "..detail):lower():find(query,1,true) then return end
-            table.insert(entries,{model=model,player=player,id=id,title=title,detail=detail,friend=friend})
-        end
-        for _,player in ipairs(Players:GetPlayers()) do add(player.Character,player) end
-        for human in pairs(tracked) do
-            local model=human.Parent
-            if model and model:IsA("Model") then add(model,Players:GetPlayerFromCharacter(model)) end
+            if player~=LocalPlayer and (not onlyMarked or friend)
+                and (query=="" or (title.." "..handle):lower():find(query,1,true)) then
+                local detail=handle
+                local root=model and (part(model,"HumanoidRootPart") or part(model,"Torso") or part(model,"Head") or model.PrimaryPart)
+                local cam=workspace.CurrentCamera
+                if root and cam then
+                    detail=detail.."   ·   "..math.floor((cam.CFrame.Position-root.Position).Magnitude+0.5).." studs"
+                end
+                table.insert(entries,{model=model,player=player,id=identity(player),title=title,detail=detail,friend=friend})
+            end
         end
         table.sort(entries,function(a,b) return a.id<b.id end)
         total=#entries
         first=math.clamp(first,1,1+capacity*math.floor(math.max(0,total-1)/capacity))
         empty.Visible=total==0
+        empty.Text=query~="" and "No matching players" or onlyMarked and "No friends in this server" or "No other players in this server"
+        local two=capacity==10 and total-first>=5
+        second.Visible=two
+        local width=capacity==10 and not two and 876 or 430
+        roster.Size=UDim2.fromOffset(width,237)
         only.Text=onlyMarked and "✓  Friends only" or "Friends only"
         only.TextColor3=onlyMarked and mint or muted
         only.BackgroundColor3=onlyMarked and pref.tone[2] or surface
         for i,slot in ipairs(rows) do
             local e=i<=capacity and entries[first+i-1] or nil
+            if i<=5 then
+                slot.row.Size=UDim2.fromOffset(width,47)
+                slot.title.Size=UDim2.fromOffset(width-185,22)
+                slot.detail.Size=UDim2.fromOffset(width-185,19)
+                slot.button.Position=UDim2.fromOffset(width-120,8)
+                if slot.rule then slot.rule.Size=UDim2.fromOffset(width-28,1) end
+            end
             slot.entry=e
             slot.row.Visible=e~=nil
             if e then
                 slot.title.Text,slot.detail.Text=e.title,e.detail
                 slot.title.TextTruncate=Enum.TextTruncate.AtEnd
-                slot.avatar.Text=string.upper(e.title:match("^%w") or (e.player and "P" or "B"))
+                slot.avatar.Text=string.upper(e.title:match("^%w") or "P")
                 slot.button.Text=e.friend and "✓  Friend" or "+  Add"
                 slot.button.BackgroundColor3=e.friend and pref.tone[2] or rgb(28,28,32)
                 slot.button.TextColor3=e.friend and mint or ink
@@ -4528,7 +4535,7 @@ do
         if not ScreenGui.Parent then return end
         local duration=6
         local accent=({rgb(174,169,255),rgb(255,106,119),rgb(234,238,246)})[pref.theme]
-        local box=element("Frame",ScreenGui,"TactixLoading",0,0,360,246,rgb(5,6,10),24)
+        local box=element("Frame",ScreenGui,"TactixLoading",0,0,392,202,rgb(6,6,9),12)
         box.AnchorPoint=Vector2.new(0.5,0.5)
         box.Position=UDim2.fromScale(0.5,0.5)
         local zoom=Instance.new("UIScale")
@@ -4536,42 +4543,45 @@ do
         local films,light={},{}
         if pref.glass then
             local layer=glassPainter(films,light)
-            layer(box,0.31,true)
+            layer(box,0.20,true)
             films[1].film.Visible=true
             box.BackgroundTransparency=films[1].alpha
         else
             outline(box,dim)
         end
-        local function orbit(name,radius)
-            local circle=element("Frame",box,name,180-radius,76-radius,radius*2,radius*2,nil,radius)
-            outline(circle,accent).Transparency=0.78
-            return circle
+        element("Frame",box,"Lip",12,0,368,1,ink).BackgroundTransparency=0.78
+        local dial=element("Frame",box,"Dial",23,21,110,110,rgb(10,10,14),55)
+        dial.BackgroundTransparency=0.28
+        local ticks={}
+        for i=1,36 do
+            local theta=math.rad(10*(i-1))
+            local tick=element("Frame",dial,"Segment"..i,55+46*math.sin(theta),55-46*math.cos(theta),3,10,accent,2)
+            tick.AnchorPoint=Vector2.new(0.5,0.5)
+            tick.Rotation=10*(i-1)
+            ticks[i]=tick
         end
-        local outer=orbit("OuterOrbit",48)
-        local inner=orbit("InnerOrbit",36)
-        for i=0,2 do
-            local track=i==2 and inner or outer
-            local diameter=i==0 and 8 or 5
-            local bead=element("Frame",track,"OrbitLight",0,0,diameter,diameter,i==1 and ink or accent,5)
-            bead.AnchorPoint=Vector2.new(0.5,0.5)
-            bead.Position=UDim2.fromScale(0.5,i==1 and 1 or 0)
-            local halo=element("Frame",bead,"Halo",-4,-4,diameter+8,diameter+8,accent,10)
-            halo.BackgroundTransparency=0.84
-        end
-        local diamond=element("Frame",box,"LoadingDiamond",180,76,32,32,accent,6)
+        local core=element("Frame",dial,"CoreRing",20,20,70,70,nil,35)
+        outline(core,accent).Transparency=0.72
+        local diamond=element("Frame",dial,"LoadingDiamond",55,55,30,30,accent,5)
         diamond.AnchorPoint=Vector2.new(0.5,0.5)
-        element("Frame",diamond,"Inset",8,8,16,16,rgb(13,14,21),3)
-        local name=center(box,brand,0,133,360,32,25,ink)
-        name.Font=Enum.Font.BuilderSansBold
-        local timer=center(box,"Opening in "..duration.."s",0,166,360,22,13,ink)
+        element("Frame",diamond,"Inset",8,8,14,14,rgb(13,14,21),3)
+        element("Frame",box,"StatusDot",154,39,7,7,rgb(119,233,183),4)
+        label(box,"Access verified",169,31,195,22,13,rgb(212,221,223))
+        label(box,brand,152,53,216,39,29,ink).Font=Enum.Font.BuilderSansBold
+        local timer=label(box,"Opening in "..duration.."s",154,96,214,22,14,rgb(205,208,219))
         timer.Name="IntroCountdown"
-        local rail=element("Frame",box,"IntroRail",26,207,259,5,rgb(63,65,76),3)
-        local fill=element("Frame",rail,"IntroFill",0,0,0,5,accent,3)
-        local tip=element("Frame",fill,"Highlight",0,0,7,7,ink,4)
+        element("Frame",box,"Separator",24,143,344,1,ink).BackgroundTransparency=0.85
+        local rail=element("Frame",box,"IntroRail",24,169,283,6,rgb(64,65,75),3)
+        local fill=element("Frame",rail,"IntroFill",0,0,0,6,accent,3)
+        local tip=element("Frame",fill,"Highlight",0,0,10,10,ink,5)
         tip.AnchorPoint=Vector2.new(0.5,0.5)
         tip.Position=UDim2.fromScale(1,0.5)
-        local percent=center(box,"0%",289,197,50,24,13,ink)
+        element("Frame",tip,"Halo",-4,-4,18,18,accent,9).BackgroundTransparency=0.79
+        local percent=label(box,"0%",313,159,55,26,15,ink)
+        percent.TextXAlignment=Enum.TextXAlignment.Right
+        percent.Font=Enum.Font.BuilderSansBold
         percent.Name="IntroPercent"
+        local lit=-1
         local elapsed,closed=0,false
         local heartbeat,cleanup
         local function stop()
@@ -4585,13 +4595,18 @@ do
             elapsed=math.min(duration,elapsed+dt)
             local p=elapsed/duration
             local size=ScreenGui.AbsoluteSize
-            local fitScale=math.clamp(math.min((size.X-32)/360,(size.Y-32)/246),0.1,1)
+            local fitScale=math.clamp(math.min((size.X-32)/392,(size.Y-32)/202),0.1,1)
             local rise=math.max(0,1-elapsed/0.86)
             local exit=math.max(0,1-(duration-elapsed)/0.52)^3
             zoom.Scale=fitScale*(1-0.21*rise^3+0.04*math.sin(rise*math.pi)-0.16*exit)
             box.Position=UDim2.new(0.5,0,0.5,38*rise^3-32*exit)
-            outer.Rotation=elapsed*64+exit*100
-            inner.Rotation=90-elapsed*104-exit*140
+            local stepIndex=math.floor(p*36)
+            if stepIndex~=lit then
+                lit=stepIndex
+                for i,tick in ipairs(ticks) do
+                    tick.BackgroundTransparency=i<=lit and 0.04 or 0.79
+                end
+            end
             diamond.Rotation=45+90*(elapsed/2-math.sin(math.pi*elapsed)/(2*math.pi))
             diamond.BackgroundTransparency=0.08+0.08*math.cos(elapsed*math.pi)
             if light[1] then
