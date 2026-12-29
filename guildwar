@@ -58,8 +58,8 @@ local function listen(source, event, callback)
 end
 
 local rgb = Color3.fromRGB
-local ink, muted, mint = rgb(244,246,245), rgb(162,170,169), rgb(135,235,188)
-local panel, surface, dim = rgb(0,0,0), rgb(12,12,13), rgb(41,41,44)
+local ink, muted, mint = rgb(242,242,244), rgb(161,161,168), rgb(255,159,118)
+local panel, surface, dim = rgb(0,0,0), rgb(13,13,15), rgb(43,43,47)
 local tweens = game:GetService("TweenService")
 local function finishButton(item)
     item.AutoButtonColor = false
@@ -127,13 +127,7 @@ do
     local http=game:GetService("HttpService")
     local path="TsHub_"..tostring(LocalPlayer.UserId).."_v3.json"
     local cache="TsHubAutoV3"
-    local attrs={"GW_ShowMark","GW_ShowKeys","TsHubNotify","TsTraceEnabled","TsTraceEstimate",
-        "TsTraceTime","TsTraceColour","TsRepeatHz"}
-    for _,sound in ipairs({"Hit","Elimination","Death","Shot"}) do
-        for _,suffix in ipairs({"Enabled","Volume","Choice"}) do
-            table.insert(attrs,"Ts"..sound..suffix)
-        end
-    end
+    local attrs={"GW_ShowMark","GW_ShowKeys","TsHubNotify"}
     local disk=type(readfile)=="function" and type(writefile)=="function"
     local raw=LocalPlayer:GetAttribute(cache)
     if not raw and disk then
@@ -152,8 +146,7 @@ do
             end
             for _,k in ipairs(attrs) do
                 local v=data.extra[k]
-                if type(v)=="boolean" or (type(v)=="number" and v>=0 and v<=800)
-                    or (k=="TsTraceColour" and type(v)=="string" and v:match("^%x%x%x%x%x%x$")) then
+                if type(v)=="boolean" then
                     LocalPlayer:SetAttribute(k,v)
                 end
             end
@@ -180,11 +173,6 @@ do
         if not pref.snapshot then return end
         local extra={}
         for _,k in ipairs(attrs) do extra[k]=LocalPlayer:GetAttribute(k) end
-        extra.TsTraceTime,extra.TsRepeatHz=Config.TraceTime,Config.RepeatHz
-        for _,name in ipairs({"Hit","Elimination","Death","Shot"}) do
-            local k="Ts"..name.."Volume"
-            extra[k]=Config[k]
-        end
         local ok,text=pcall(function()
             return http:JSONEncode({version=3,key=pref.key,code=pref.snapshot(),rail=pref.compact(),extra=extra,
                 sky=pref.sky,tint=Config.SkyTint,strength=Config.SkyStrength})
@@ -200,7 +188,7 @@ do
     end
 end
 Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
-local menu = element("Frame", ScreenGui, "Menu", 14, 52, 644, 522, panel, 15)
+local menu = element("Frame", ScreenGui, "Menu", 14, 52, 976, 522, panel, 12)
 local scale = Instance.new("UIScale")
 scale.Parent = menu
 local function edge(parent)
@@ -263,7 +251,7 @@ do
     notify = function(text,kind,key)
         if not Config.Notifications then refreshNotices(0) return end
         local duration = kind=="warning" and 4 or 2.6
-        local colour = kind=="warning" and rgb(255,160,146) or kind=="off" and muted or rgb(155,235,210)
+        local colour = kind=="warning" and rgb(255,160,146) or kind=="off" and muted or mint
         if key then
             for i=#queue,1,-1 do if queue[i].key==key then table.remove(queue,i) end end
         end
@@ -277,46 +265,21 @@ end
 local function rule(parent,x,y,w)
     element("Frame",parent,"Divider",x,y,w,1,dim)
 end
--- Draw a small palm emblem from native UI shapes.
-local function emblem(parent,x,y)
-    local icon = element("Frame",parent,"Emblem",x,y,26,26)
-    element("Frame",icon,"Island",5,19,17,5,ink,3)
-    element("Frame",icon,"Trunk",12,7,2,14,ink,1).Rotation = -8
-    for _,sign in ipairs({-1,1}) do
-        for i=1,3 do
-            local leaf=element("Frame",icon,"Leaf",8+sign*(6-i),2+i*2,10,2,ink,1)
-            leaf.Rotation=sign*(i*29-63)
-        end
-    end
-end
 edge(menu)
-local compact = false
-local content = element("Frame",menu,"Content",0,0,644,522)
-local sidebar = element("Frame",menu,"Workspace",0,0,174,522,rgb(5,5,6),15)
-local sideDivider=element("Frame",sidebar,"Divider",173,0,1,522,rgb(35,37,43))
-local plaque = element("TextButton",sidebar,"Badge",14,16,38,38,rgb(22,44,35),11)
-plaque.Text=""
-emblem(plaque,6,6)
-local sideBrand=caption(sidebar,brand,61,14,78,26,18)
-local liveDot=element("Frame",sidebar,"Online",62,44,6,6,mint,3)
-local liveLabel=label(sidebar,"In game",74,38,75,18,12,muted)
-local collapse=element("TextButton",sidebar,"Collapse",133,20,29,29,surface,8)
-collapse.Text,collapse.TextSize="‹",20
-local fullOnly={sideBrand,liveDot,liveLabel,collapse}
+local compact=false
+local content=element("Frame",menu,"Content",0,0,960,522)
+local sidebar=element("Frame",menu,"Workspace",0,0,64,522,rgb(5,5,6),12)
+element("Frame",sidebar,"Divider",63,9,1,504,dim)
+local plaque=element("TextButton",sidebar,"Badge",10,10,44,38,nil)
+element("Frame",plaque,"Gem",14,11,16,16,mint,3).Rotation=45
+element("Frame",plaque,"Core",18,15,8,8,panel,1).Rotation=45
 local applyLayout
-local function wide(item)
-    table.insert(fullOnly,item)
-    return item
-end
-wide(element("Frame",sidebar,"Bar",16,69,141,1,dim))
-for _,line in ipairs({{"WORKSPACE",74},{"EFFECTS",216},{"MANAGE",388}}) do
-    wide(caption(sidebar,line[1],19,line[2],135,17,10)).TextColor3 = rgb(137,148,145)
-end
-local header = element("Frame",content,"Drag",175,0,215,72)
-local heading = caption(header,"Home",19,9,190,31,24)
-local subtitle = label(header,"Player and session overview",20,40,193,19,12,muted)
-rule(content,194,69,430)
-local search = element("TextBox",content,"Search",397,17,177,36,surface,10)
+local header=element("Frame",content,"Drag",80,4,640,56)
+local heading=caption(header,"Home",2,5,218,24,18)
+local subtitle=label(header,"",2,30,230,18,12,muted)
+local companion=caption(header,"",448,5,186,24,18)
+local detail=label(header,"",448,30,192,18,12,muted)
+local search=element("TextBox",content,"Search",728,13,171,34,surface,7)
 local lens=element("Frame",search,"Lens",13,11,11,11,nil,6)
 local lensLine=Instance.new("UIStroke")
 lensLine.Color,lensLine.Thickness,lensLine.Parent=muted,1.5,lens
@@ -331,16 +294,16 @@ search.Text,search.TextColor3,search.TextSize = "",ink,13
 search.Font = Enum.Font.BuilderSansMedium
 search.ClearTextOnFocus = true
 edge(search)
-local close = element("TextButton",content,"Minimize",586,17,38,36,surface,10)
+local close = element("TextButton",content,"Minimize",910,13,34,34,surface,7)
 close.Text, close.TextSize = "−",22
 local reopen = element("TextButton",ScreenGui,"OpenHub",12,80,76,36,surface,9)
 reopen.Text,reopen.Visible = brand,false
-rule(content,194,481,430)
-local summary = label(content,"",431,489,193,21,12,muted)
+local footer=element("Frame",content,"Divider",82,479,860,1,dim)
+local summary = label(content,"",765,489,193,21,12,muted)
 summary.TextXAlignment = Enum.TextXAlignment.Right
-local keycap = element("TextLabel",content,"ShiftHint",194,490,104,20,surface,5)
+local keycap = element("TextLabel",content,"ShiftHint",82,490,104,20,surface,5)
 keycap.Text,keycap.TextSize = pref.title(),11
-label(content,"Toggle menu",307,489,138,21,12,muted)
+label(content,"Toggle menu",195,489,114,21,12,muted)
 -- The watermark uses the device-safe top edge independently of Roblox's top bar.
 local markLayer = Instance.new("ScreenGui")
 markLayer.Name = "TsTopBar"
@@ -349,28 +312,18 @@ markLayer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 markLayer.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 markLayer.DisplayOrder = ScreenGui.DisplayOrder+1
 markLayer.Parent = ScreenGui.Parent
-local mark = element("TextButton",markLayer,"Watermark",0,5,306,60,rgb(2,2,3),13)
+local mark = element("TextButton",markLayer,"Watermark",0,6,140,27,rgb(9,10,12),6)
 mark.AutoButtonColor = false
 edge(mark)
 local markScale = Instance.new("UIScale")
 markScale.Parent = mark
-element("Frame",mark,"Live",14,12,6,6,mint,3)
-caption(mark,brand,28,2,82,25,14)
-local watermarkUser = caption(mark,"@"..LocalPlayer.Name,107,2,183,25,13)
-watermarkUser.TextXAlignment = Enum.TextXAlignment.Right
-rule(mark,14,29,278)
-local function metric(x,w)
-    local t = caption(mark,"—",x,32,w,24,14)
-    t.TextColor3 = rgb(111,233,166)
-    return t
-end
-local fpsText,pingText = metric(14,34),metric(83,34)
-label(mark,"FPS",48,32,28,24,10,muted)
-label(mark,"MS",118,32,23,24,10,muted)
-element("Frame",mark,"Divider",147,38,1,13,dim)
-local elapsedText = label(mark,"00:00:00",159,32,70,24,12,ink)
-local markClock = label(mark,"",228,32,64,24,12,muted)
-markClock.TextXAlignment = Enum.TextXAlignment.Right
+mark.BackgroundTransparency=0.08
+local logo=caption(mark,"Ts",11,0,16,27,13)
+logo.TextColor3=rgb(93,221,255)
+caption(mark,"HUB",29,0,32,27,13)
+element("Frame",mark,"Divider",65,7,1,13,rgb(93,96,101))
+local fpsText=label(mark,"FPS: —",76,0,61,27,12,ink)
+fpsText.Name="MarkFPS"
 -- Draw every label above the bar, including on clients using global layering.
 for _,child in ipairs(mark:GetChildren()) do
     if child:IsA("GuiObject") then child.ZIndex = 2 end
@@ -397,9 +350,9 @@ local function disarm()
     unload.BackgroundColor3 = rgb(43,18,24)
 end
 disarm()
-local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers","Sounds","Friends","World"}
+local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Friends","World","Server"}
 local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
-    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects","Sound effects and volume","Exclude players and bots","Sky colour and atmosphere"}
+    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Exclude players and bots","Sky colour and atmosphere","Rejoin or switch servers"}
 local indicators,navNames,navIcons = {},{},{}
 local refreshFriends,hideSearch
 -- Small line icons drawn at native resolution, without external assets.
@@ -423,18 +376,16 @@ local function navIcon(parent,index,shift)
         line(2,2,12,12,0,6,true) line(7,0,2,5) line(7,11,2,5) line(0,7,5,2) line(11,7,5,2)
     elseif index==2 then
         line(5,1,6,6,0,3,true) line(2,10,12,5,0,3,true)
-    elseif index==11 then
-        line(1,1,14,14,0,7,true) line(5,1,6,14,0,4,true) line(1,7,14,1)
     elseif index==10 then
+        for _,y in ipairs({1,9}) do line(1,y,14,5,0,2,true) line(3,y+1.5,2,2) end
+    elseif index==9 then
+        line(1,1,14,14,0,7,true) line(5,1,6,14,0,4,true) line(1,7,14,1)
+    elseif index==8 then
         line(1,2,5,5,0,3) line(8,2,5,5,0,3) line(0,9,7,5,0,3) line(8,9,7,5,0,3)
     elseif index==3 then
         line(0,3,16,10,0,5,true) line(6,6,4,4,0,2)
     elseif index==4 then
         line(2,2,11,11,45,2,true) line(6,6,3,3,45)
-    elseif index==8 then
-        line(0,5,12,2,-36) line(3,9,14,2,-36) line(9,12,7,2,-36)
-    elseif index==9 then
-        for n,h in ipairs({5,11,16,9,5}) do line(3*n-2,8-h/2,2,h) end
     elseif index==5 then
         line(1,4,14,10,0,2,true) line(2,1,6,3) line(4,8,8,2)
     else
@@ -442,61 +393,66 @@ local function navIcon(parent,index,shift)
     end
     return function(color) for _,p in ipairs(parts) do p[1][p[2]]=color end end
 end
+local view={active=6,pairs={2,1,4,3,8,10,9,5,7,6},single=false}
 local function selectPage(index)
     if hideSearch then hideSearch() end
     disarm()
-    heading.Text,subtitle.Text = titles[index],descriptions[index]
+    view.active=index
+    local other=view.pairs[index]
+    heading.Text,subtitle.Text=titles[index],descriptions[index]
+    companion.Text,detail.Text=titles[other],descriptions[other]
+    companion.Visible,detail.Visible=not view.single,not view.single
     for i,button in ipairs(tabs) do
-        pages[i].Visible = i == index
+        local paired=not view.single and i==other
+        pages[i].Visible=i==index or paired
+        pages[i].Position=UDim2.fromOffset(paired and 528 or 82,70)
         indicators[i].Visible = i == index
-        button.BackgroundColor3 = i == index and rgb(12,32,25) or rgb(5,5,6)
+        button.BackgroundColor3=i==index and rgb(35,24,21) or rgb(5,5,6)
         navNames[i].TextColor3 = i == index and ink or muted
-        navIcons[i](i==index and mint or muted)
+        navIcons[i](i==index and mint or paired and ink or rgb(110,110,118))
     end
-    unload.Visible = index == 7
-    if index==10 and refreshFriends then refreshFriends(1) end
+    unload.Visible=pages[7].Visible
+    if pages[8].Visible and refreshFriends then refreshFriends(1) end
 end
 for i,title in ipairs(titles) do
     local key = i == 3 and "Visual" or title
-    local y = ({124,154,236,266,409,94,439,326,356,184,296})[i]
-    local button = element("TextButton",sidebar,key.."Tab",10,y,153,28,surface,7)
-    button.AutoButtonColor=false
-    navNames[i]=label(button,title,40,0,110,28,14,muted)
-    navNames[i].Font=Enum.Font.BuilderSansMedium
-    navIcons[i]=navIcon(button,i,-2)
-    indicators[i] = element("Frame",button,"Active",0,6,3,16,mint,2)
-    tabs[i] = button
-    pages[i] = element("Frame",content,key.."Page",194,85,430,382)
+    local y=({144,182,230,268,354,58,440,316,402,96})[i]
+    local button=element("TextButton",sidebar,key.."Tab",10,y,44,34,rgb(5,5,6),7)
+    navNames[i]=label(button,title,53,1,86,31,13,ink)
+    local tip=navNames[i]
+    tip.BackgroundTransparency=0
+    tip.BackgroundColor3=rgb(25,25,28)
+    tip.TextXAlignment=Enum.TextXAlignment.Center
+    tip.Visible=false
+    tip.ZIndex=4
+    local round=Instance.new("UICorner")
+    round.CornerRadius=UDim.new(0,6)
+    round.Parent=tip
+    navIcons[i]=navIcon(button,i)
+    indicators[i]=element("Frame",button,"Active",0,9,2,16,mint,1)
+    tabs[i]=button
+    pages[i]=element("Frame",content,key.."Page",82,70,430,382)
     listen(button,"MouseEnter",function()
-        if not pages[i].Visible then button.BackgroundColor3=surface end
+        tip.Visible=true
+        if view.active~=i then button.BackgroundColor3=surface end
     end)
     listen(button,"MouseLeave",function()
-        if not pages[i].Visible then button.BackgroundColor3=rgb(5,5,6) end
+        tip.Visible=false
+        if view.active~=i then button.BackgroundColor3=rgb(5,5,6) end
     end)
-    listen(button,"Activated",function() selectPage(i) end)
+    listen(button,"Activated",function() tip.Visible=false selectPage(i) end)
 end
 local function switchRail()
     compact=not compact
-    for _,item in ipairs(fullOnly) do item.Visible=not compact end
-    sidebar.Size=UDim2.fromOffset(compact and 64 or 174,522)
-    sideDivider.Position=UDim2.fromOffset(compact and 63 or 173,0)
-    content.Position=UDim2.fromOffset(compact and -110 or 0,0)
-    menu.Size=UDim2.fromOffset(compact and 534 or 644,522)
-    for i,button in ipairs(tabs) do
-        button.Size=UDim2.fromOffset(compact and 44 or 153,28)
-        navNames[i].Visible=not compact
-    end
     if applyLayout then applyLayout() end
-    if compact then notify("Tap the palm logo to expand the sidebar.",nil,"sidebar") end
 end
-listen(collapse,"Activated",switchRail)
 listen(plaque,"Activated",switchRail)
 local aimPage, targetPage, visualPage = pages[1], pages[2], pages[3]
 local stylePage, settings = pages[4], pages[7]
 unload.Parent = settings
 unload.Position = UDim2.fromOffset(0,329)
 local function group(parent,key,y,h)
-    local card = element("Frame",parent,key,0,y,430,h,surface,12)
+    local card = element("Frame",parent,key,0,y,430,h,surface,8)
     edge(card)
     return card
 end
@@ -504,9 +460,9 @@ local function section(parent, text, y)
     local item = caption(parent,text,2,y,425,20,11)
     local start = 18 + #text*7
     rule(parent,start,y+10,428-start)
-    item.TextColor3 = rgb(171,187,181)
+    item.TextColor3 = rgb(183,183,189)
 end
-selectPage(6)
+selectPage(1)
 do
     local terms = {"aim assist smoothing distance team check chance aim fov radius",
         "target body head chest pelvis arm leg auto",
@@ -515,10 +471,10 @@ do
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
         "settings menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
-        "bullet tracers tracer colors colours custom hex shot effects fade duration",
-        "sounds audio hit elimination kill death bullet sounds volume preview","friends friend list ignore exclude bots",
-        "world sky color colour atmosphere tint intensity strength custom hex sunset dusk"}
-    local results=element("Frame",content,"Results",346,59,228,50,rgb(8,8,9),11)
+        "friends friend list ignore exclude bots",
+        "world sky color colour atmosphere tint intensity strength custom hex sunset dusk","server rejoin hop low population switch lobby"}
+    local results=element("Frame",content,"Results",671,51,228,50,rgb(8,8,9),8)
+    view.results=results
     results.Visible,results.ZIndex,results.Active=false,20,true
     edge(results)
     local hits={}
@@ -542,7 +498,7 @@ do
         matches={}
         results.Visible=q~=""
         if q=="" then return end
-        for _,idx in ipairs({6,1,2,10,3,4,11,8,9,5,7}) do
+        for _,idx in ipairs({6,1,2,8,3,4,9,10,5,7}) do
             if titles[idx]:lower():find(q,1,true) then table.insert(matches,idx) end
         end
         for idx,words in ipairs(terms) do
@@ -557,7 +513,7 @@ do
             b.Visible=idx~=nil
             if idx then
                 b.Text="    "..titles[idx]
-                b.BackgroundColor3=row==1 and rgb(26,48,39) or rgb(25,28,30)
+                b.BackgroundColor3=row==1 and rgb(34,23,20) or rgb(25,28,30)
                 b.TextColor3=row==1 and mint or ink
             end
         end
@@ -581,19 +537,16 @@ do
         image.ScaleType = Enum.ScaleType.Fit
         return image
     end
-    wide(element("Frame",sidebar,"Bar",16,483,141,1,dim))
-    avatar(sidebar,"AvatarHeadShot",14,487,30,30)
-    wide(caption(sidebar,name,54,485,108,17,12))
-    wide(label(sidebar,handle,54,501,108,16,11,muted)).TextTruncate = Enum.TextTruncate.AtEnd
+    avatar(sidebar,"AvatarHeadShot",17,482,30,30)
     local home = pages[6]
     local card=group(home,"MyPlayer",0,180)
-    -- A layered mint backdrop for the local avatar, independent of any external art.
-    local art=element("Frame",card,"Portrait",268,10,152,160,rgb(5,16,13),12)
+    -- A layered monochrome backdrop for the local avatar, independent of any external art.
+    local art=element("Frame",card,"Portrait",268,10,152,160,rgb(8,8,9),12)
     for n=0,4 do
         local size=148-n*24
         local arc=element("Frame",art,"Halo",76-size/2,80-size/2,size,size,nil,size/2)
         local ring=Instance.new("UIStroke")
-        ring.Color,ring.Thickness,ring.Transparency,ring.Parent=mint,1,0.86-0.04*n,arc
+        ring.Color,ring.Thickness,ring.Transparency,ring.Parent=muted,1,0.86-0.04*n,arc
     end
     local portrait=avatar(art,"Avatar",0,0,152,160)
     portrait.BackgroundTransparency=1
@@ -644,7 +597,7 @@ do
             b.BackgroundTransparency=v and (j==20 and 0 or 0.35) or 0.85
         end
     end
-    for slot,idx in ipairs({10,5,7}) do
+    for slot,idx in ipairs({8,5,7}) do
         local quick=element("TextButton",home,"Quick"..titles[idx],(slot-1)*146,334,138,43,surface,9)
         quick.Text="     "..titles[idx]
         navIcon(quick,idx,5)(mint)
@@ -666,9 +619,7 @@ do
         local rig = LocalPlayer.Character
         local human = rig and rig:FindFirstChildOfClass("Humanoid")
         speed.Text = human and human.WalkSpeed and string.format("%.1f studs/s",human.WalkSpeed) or "—"
-        fpsText.Text,pingText.Text = fps,latency:gsub(" ms","")
-        elapsedText.Text = string.format("%02d:%02d:%02d",math.floor(seconds/3600),math.floor(seconds/60)%60,math.floor(seconds)%60)
-        markClock.Text = os.date("%H:%M:%S")
+        fpsText.Text="FPS: "..fps
     end
 end
 local modeButtons = {}
@@ -708,11 +659,11 @@ do
         disarm()
         for i,entry in ipairs(modeButtons) do
             local selected=i==index
-            entry.button.BackgroundColor3=selected and rgb(24,50,39) or surface
+            entry.button.BackgroundColor3=selected and rgb(34,23,20) or surface
             entry.button.BackgroundTransparency=selected and 0 or 0.8
             entry.button.TextColor3=selected and mint or ink
             entry.dot.Visible=selected
-            if pieces[i] then pieces[i].BackgroundColor3=(selected or index==1) and mint or rgb(59,65,68) end
+            if pieces[i] then pieces[i].BackgroundColor3=selected and mint or index==1 and rgb(75,72,72) or rgb(50,50,55) end
         end
         hint.Text=index==1 and "Auto checks the head and torso, including at close range."
             or "If this part is missing, aim falls back to Auto."
@@ -785,22 +736,43 @@ local placeKeys = function() end
 local function placeMark()
     local size = markLayer.AbsoluteSize
     if size.X <= 0 or size.Y <= 0 then return end
-    markScale.Scale = math.clamp((size.X-20)/306,0.1,1)
-    if docked then markX, markY = (size.X-306*markScale.Scale)/2, 5 end
-    markX = math.clamp(markX, 0, math.max(0, size.X - 306*markScale.Scale))
-    markY = math.clamp(markY, 0, math.max(0, size.Y - 60*markScale.Scale))
+    markScale.Scale = math.clamp((size.X-16)/140,0.1,1)
+    if docked then markX, markY = size.X-140*markScale.Scale-8, 6 end
+    markX = math.clamp(markX, 0, math.max(0, size.X - 140*markScale.Scale))
+    markY = math.clamp(markY, 0, math.max(0, size.Y - 27*markScale.Scale))
     mark.Position = UDim2.fromOffset(math.floor(markX), math.floor(markY))
 end
 listen(markLayer,"Changed",function(k) if k=="AbsoluteSize" then placeMark() end end)
-local left, top = 14, 76
+local left,top=14,76
 local function layout()
-    local size = ScreenGui.AbsoluteSize
-    if size.X <= 0 or size.Y <= 0 then return end
+    local size=ScreenGui.AbsoluteSize
+    if size.X<=0 or size.Y<=0 then return end
     placeMark()
     placeKeys()
-    local barBottom = 10 + 60*markScale.Scale
-    local menuWidth=compact and 534 or 644
-    local factor = math.clamp(math.min((size.X-12)/menuWidth, (size.Y-barBottom-6)/522), 0.1, 1)
+    local barBottom=37
+    local single=compact or size.X<730
+    local menuWidth=single and 530 or 976
+    local offset=single and 446 or 0
+    menu.Size=UDim2.fromOffset(menuWidth,522)
+    content.Size=menu.Size
+    header.Size=UDim2.fromOffset(single and 192 or 640,56)
+    subtitle.Size=UDim2.fromOffset(195,18)
+    subtitle.TextTruncate=Enum.TextTruncate.AtEnd
+    detail.TextTruncate=Enum.TextTruncate.AtEnd
+    search.Position=UDim2.fromOffset(738-offset,13)
+    close.Position=UDim2.fromOffset(924-offset,13)
+    view.results.Position=UDim2.fromOffset(681-offset,51)
+    summary.Position=UDim2.fromOffset(765-offset,489)
+    footer.Size=UDim2.fromOffset(876-offset,1)
+    if view.single~=single then
+        view.single=single
+        selectPage(view.active)
+    end
+    local factor=math.clamp(math.min((size.X-12)/menuWidth,(size.Y-barBottom-6)/522),0.1,0.84)
+    if not view.moved then
+        left=(size.X-menuWidth*factor)/2
+        top=(size.Y-522*factor)/2
+    end
     scale.Scale = factor
     left = math.clamp(left, 0, math.max(0, size.X-menuWidth*factor))
     top = math.clamp(top, barBottom, math.max(barBottom, size.Y-522*factor))
@@ -833,6 +805,7 @@ end)
 draggable(header, function(origin)
     local x, y = left, top
     return function(pos)
+        view.moved=true
         left, top = x + pos.X - origin.X, y + pos.Y - origin.Y
         layout()
     end
@@ -856,14 +829,15 @@ local function toggle(page,y,text,key,name,x,change)
     local row=element("TextButton",page,name,x or 0,y,width,48,nil,9)
     local title=label(row,text,15,0,width-68,48,14,ink)
     title.Font=Enum.Font.BuilderSansMedium
-    local track=element("Frame",row,"Switch",width-51,14,36,20,dim,10)
-    local knob=element("Frame",track,"Knob",3,3,14,14,ink,7)
+    local track=element("Frame",row,"Switch",width-45,16,30,16,dim,5)
+    local knob=element("Frame",track,"Knob",3,3,10,10,ink,3)
     local last,anim
     local function paint()
         local on=Config[key]
-        local pos=UDim2.fromOffset(on and 19 or 3,3)
-        track.BackgroundColor3=on and mint or rgb(56,61,64)
-        knob.BackgroundColor3=on and panel or rgb(215,219,222)
+        local pos=UDim2.fromOffset(on and 17 or 3,3)
+        track.BackgroundColor3=on and rgb(70,39,30) or rgb(38,38,42)
+        knob.BackgroundColor3=on and mint or rgb(135,135,142)
+        title.TextColor3=on and ink or muted
         if last~=nil and last~=on and tweens then
             if anim then anim:Cancel() end
             anim=tweens:Create(knob,TweenInfo.new(0.13,Enum.EasingStyle.Quad),{Position=pos})
@@ -890,10 +864,10 @@ local function slider(y, text, key, low, high, precision, format, parent, change
     local value = caption(row, "", 265, 4, 148, 24, 13)
     value.TextColor3=mint
     value.TextXAlignment = Enum.TextXAlignment.Right
-    local track = element("Frame", row, "Track", 20, 39, 390, 4, dim, 2)
-    local fill = element("Frame", track, "Fill", 0, 0, 0, 4, mint, 2)
-    local knob = element("Frame", fill, "Knob", 0, 0, 12, 12, ink, 6)
-    knob.Position = UDim2.new(1, -6, 0, -4)
+    local track = element("Frame", row, "Track", 20, 39, 390, 2, dim, 1)
+    local fill = element("Frame", track, "Fill", 0, 0, 0, 2, mint, 1)
+    local knob = element("Frame", fill, "Knob", 0, 0, 8, 8, mint, 2)
+    knob.Position = UDim2.new(1, -4, 0, -3)
     local function paint()
         fill.Size = UDim2.fromScale((Config[key]-low)/(high-low), 1)
         value.Text = key == "CameraFov" and Config[key] == 0 and "Game default" or string.format(format, Config[key])
@@ -912,7 +886,7 @@ end
 
 -- Local sky tint. Keep existing sky textures, clock and lighting effects intact.
 do
-    local page=pages[11]
+    local page=pages[9]
     local lighting=game:GetService("Lighting")
     local atmosphere,original,owned
     function pref.restoreSky()
@@ -971,7 +945,7 @@ do
             local active=pref.sky==colours[i][2]
             b.Text="      "..colours[i][1]..(active and "  ✓" or "")
             b.TextColor3=active and mint or ink
-            b.BackgroundColor3=active and rgb(12,32,25) or surface
+            b.BackgroundColor3=active and rgb(34,23,20) or surface
         end
         hint.TextColor3=muted
         hint.Text="Choose a preset or enter a hex colour. Reset restores the game sky."
@@ -1006,6 +980,95 @@ do
     listen(reset,"Activated",function() choose(nil) end)
     paint()
     tint()
+end
+
+-- Server selection only reads public listings for this place.
+do
+    local page=pages[10]
+    local service=game:GetService("TeleportService")
+    local http=game:GetService("HttpService")
+    local card=group(page,"ServerActions",0,218)
+    local title=caption(card,"Server",0,7,430,33,16)
+    title.TextXAlignment=Enum.TextXAlignment.Center
+    local status=label(page,"",3,230,424,45,13,muted)
+    status.Name="ServerStatus"
+    status.TextWrapped=true
+    status.TextXAlignment=Enum.TextXAlignment.Center
+    local buttons,active,serial={},nil,0
+    local function show(text,failed)
+        status.TextColor3=failed and rgb(255,151,141) or muted
+        status.Text=text
+    end
+    local function finish(id,msg)
+        if active~=id or not id or not ScreenGui.Parent then return end
+        active=nil
+        for _,button in ipairs(buttons) do button.TextColor3=ink end
+        show(msg,true)
+    end
+    local function findServer(low,id)
+        local cursor=nil
+        for pageNumber=1,3 do
+            local url="https://games.roblox.com/v1/games/"..tostring(game.PlaceId)
+                .."/servers/Public?sortOrder=Asc&excludeFullGames=true&limit=100"
+            if cursor then url=url.."&cursor="..http:UrlEncode(cursor) end
+            local result=http:JSONDecode(game:HttpGet(url,true))
+            if active~=id or not ScreenGui.Parent then return end
+            local choices={}
+            for _,entry in ipairs(result.data) do
+                if type(entry.id)=="string" and entry.id~="" and entry.id~=game.JobId
+                    and type(entry.playing)=="number" and type(entry.maxPlayers)=="number"
+                    and entry.playing>=0 and entry.playing<entry.maxPlayers then
+                    table.insert(choices,entry)
+                end
+            end
+            if #choices>0 then
+                if not low then return choices[math.random(#choices)].id end
+                local best=choices[1]
+                for _,entry in ipairs(choices) do
+                    if entry.playing<best.playing then best=entry end
+                end
+                return best.id
+            end
+            cursor=result.nextPageCursor
+            if type(cursor)~="string" or cursor=="" then break end
+        end
+    end
+    local function join(which)
+        if active then return end
+        serial=serial+1
+        local id=serial
+        active=id
+        buttons[which].TextColor3=mint
+        task.delay(25,function() finish(id,"Connection timed out. Please try again.") end)
+        local target=game.JobId
+        if which~=1 then
+            show("Finding an open public server…")
+            local ok,other=pcall(findServer,which==3,id)
+            if not ok then finish(id,"Could not read the public server list. Try again later.") return end
+            if not other then finish(id,"No other open public servers found.") return end
+            target=other
+        end
+        if active~=id or not ScreenGui.Parent then return end
+        if not target or target=="" then finish(id,"This session has no server ID.") return end
+        show(which==1 and "Rejoining this server…" or "Joining another server…")
+        pref.save()
+        local ok=pcall(function() service:TeleportToPlaceInstance(game.PlaceId,target,LocalPlayer) end)
+        if not ok then finish(id,"Unable to join. Try another server.") end
+    end
+    if service then
+        listen(service,"TeleportInitFailed",function(player,result,message,placeId)
+            if player==LocalPlayer and placeId==game.PlaceId then
+                finish(active,"The server could not accept the connection. Please try again.")
+            end
+        end)
+    end
+    for i,name in ipairs({"Rejoin","Server Hop","Low Server Hop"}) do
+        local button=element("TextButton",card,name:gsub(" ",""),15,45+(i-1)*54,400,44,rgb(23,23,25),8)
+        button.Text=name
+        buttons[i]=button
+        listen(button,"Activated",function() join(i) end)
+    end
+    show("Low Server Hop picks the quietest available server in the results.")
 end
 
 -- Shared panels keep related controls together without a border on each row.
@@ -1105,7 +1168,7 @@ do
     hide.Text,hide.TextSize = "F4",11
     rule(list,12,34,222)
     local states = {}
-    local green = rgb(154,235,205)
+    local green = mint
     for i,row in ipairs({{"Menu",pref.title()},{"Aim assist",UserInputService.TouchEnabled and "Aim / RMB" or "RMB"},{"ESP","F6"},{"Glow","F7"},{"Skeletons","F8"}}) do
         local y = 41+(i-1)*27
         label(list,row[1],12,y,79,23,12,ink)
@@ -1204,384 +1267,6 @@ rule(linePanel,16,102,398)
 toggle(linePanel,1,"Match box colour","MatchBox","TglMatch")
 toggle(linePanel,52,"Match skeleton colour","MatchSkeleton","TglBones")
 toggle(linePanel,103,"Compact boxes","Compact","TglCompact")
-
--- Local feedback only. Fire CombatCue from the client handling confirmed
--- damage: player.PlayerGui.GW_Custom_Hub.CombatCue:Fire("Hit") or "Elimination".
--- ShotTrace supplies exact shot cues; disable Estimate shots if using ShotTrace.
-local playCue,updateSounds,stopSounds
-do
-    local page = pages[9]
-    local service = game:GetService("SoundService")
-    local options = {
-        Hit={{"Crystal ping",12221990,1.42},{"Metal tick",9120102202,1.35},
-            {"Soft pop",4485274524,1.16},{"Glass tap",9119940730,1.38}},
-        Elimination={{"Digital chime",12221990,0.78},{"Bell ding",7128958209,1.14},
-            {"Low bass",12221831,0.88},{"Clean snap",12222140,1.1}},
-        Death={{"Low bass",12221831,0.72},{"Soft bell",7128958209,0.82},
-            {"Digital chime",12221990,0.7},{"Snap",12222140,0.86}},
-        Shot={{"Suppressed",9119136387,1.04},{"Pistol",9117399029,1.08},
-            {"Bullet whiz",7842441330,1.0},{"Metal drop",9061081910,1.3}}
-    }
-    Config.RepeatHz = math.clamp(tonumber(LocalPlayer:GetAttribute("TsRepeatHz")) or 8,0,20)
-    local groups = {"Hit","Elimination","Death","Shot"}
-    local info = {"Requires a confirmed Hit event from the game.",
-        "Requires a confirmed Elimination event from the game.",
-        "Plays once when your character dies.",
-        "Adds a local sound to supported shots. The original gun audio still plays."}
-    local volume = {34,43,36,22}
-    local channels,playing,buttons,panels = {},{},{},{}
-    local function discard(i)
-        playing[i].sound:Destroy()
-        table.remove(playing,i)
-    end
-    playCue = function(key,preview)
-        local c = channels[key]
-        if not c or (not preview and not Config[c.enabled]) then return end
-        local v = Config[c.volume]
-        if v<=0 then
-            if preview then notify("Raise the volume to preview.","warning","audio") end
-            return
-        end
-        if preview then
-            for i=#playing,1,-1 do if playing[i].preview then discard(i) end end
-        end
-        if #playing>=12 then discard(1) end
-        local clip = options[key][c.index]
-        local sound = Instance.new("Sound")
-        sound.Name = "TsSound"..key
-        sound.SoundId = "rbxassetid://"..clip[2]
-        sound.Volume = v/100
-        sound.PlaybackSpeed = clip[3]
-        sound.Parent = service
-        table.insert(playing,{sound=sound,age=0,key=key,preview=preview})
-        sound:Play()
-    end
-    local function show(index)
-        for i,b in ipairs(buttons) do
-            panels[i].Visible = i==index
-            b.BackgroundColor3 = i==index and mint or surface
-            b.TextColor3 = i==index and panel or ink
-        end
-    end
-    for i,key in ipairs(groups) do
-        local on,vol,choice = "Ts"..key.."Enabled","Ts"..key.."Volume","Ts"..key.."Choice"
-        local c = {enabled=on,volume=vol,index=1}
-        channels[key] = c
-        c.index = math.clamp(math.floor(tonumber(LocalPlayer:GetAttribute(choice)) or 1),1,#options[key])
-        Config[on] = LocalPlayer:GetAttribute(on)~=false
-        Config[vol] = math.clamp(tonumber(LocalPlayer:GetAttribute(vol)) or volume[i],0,100)
-        local b = element("TextButton",page,key.."AudioTab",(i-1)*109,0,103,36,surface,8)
-        b.Text,b.TextSize = i==4 and "Bullet" or key,13
-        buttons[i] = b
-        local area = element("Frame",page,key.."Audio",0,51,430,331)
-        group(area,"SoundControl",0,48)
-        group(area,"Level",139,58)
-        panels[i] = area
-        listen(b,"Activated",function() show(i) end)
-        toggle(area,0,b.Text.." sound",on,key.."SoundToggle",nil,function()
-            LocalPlayer:SetAttribute(on,Config[on])
-            if not Config[on] then
-                for n=#playing,1,-1 do if playing[n].key==key then discard(n) end end
-            end
-        end)
-        section(area,"SOUND PRESET",61)
-        local picker = element("TextButton",area,key.."Picker",0,86,430,41,surface,8)
-        local function paint() picker.Text = options[key][c.index][1].."    ▾" end
-        paint()
-        slider(139,"Volume",vol,0,100,1,"%.0f%%",area)
-        local preview = element("TextButton",area,key.."Preview",0,211,430,40,mint,8)
-        preview.Text,preview.TextColor3 = "Preview sound",panel
-        listen(preview,"Activated",function() playCue(key,true) end)
-        if key=="Shot" then
-            group(area,"Repeat",266,58)
-            slider(266,"Hold repeat (0 = off)","RepeatHz",0,20,1,"%.0f / sec",area)
-        else
-            local note = label(area,info[i],4,266,420,56,13,muted)
-            note.TextWrapped = true
-        end
-        local drop = element("Frame",area,key.."Dropdown",0,130,430,172,panel,8)
-        drop.Visible,drop.ZIndex,drop.Active = false,10,true
-        edge(drop)
-        listen(picker,"Activated",function() drop.Visible=not drop.Visible end)
-        for j,opt in ipairs(options[key]) do
-            local option = element("TextButton",drop,key.."Option"..j,6,6+(j-1)*41,418,37,nil,6)
-            option.BackgroundColor3=surface
-            listen(option,"MouseEnter",function() option.BackgroundTransparency=0 end)
-            listen(option,"MouseLeave",function() option.BackgroundTransparency=1 end)
-            option.Text = opt[1]
-            listen(option,"Activated",function()
-                c.index=j
-                LocalPlayer:SetAttribute(choice,j)
-                paint()
-                drop.Visible=false
-            end)
-        end
-    end
-    show(1)
-    local event = Instance.new("BindableEvent")
-    event.Name,event.Parent = "CombatCue",ScreenGui
-    listen(event,"Event",function(key)
-        if key=="Hit" or key=="Elimination" then playCue(key) end
-    end)
-    local previous,alive
-    updateSounds = function(dt)
-        local character = LocalPlayer.Character
-        local human = character and character:FindFirstChildOfClass("Humanoid")
-        if human and human==previous and alive and human.Health<=0 then playCue("Death") end
-        previous,alive = human,human and human.Health>0
-        for _,c in pairs(channels) do
-            if c.last~=Config[c.volume] then
-                c.last = Config[c.volume]
-                LocalPlayer:SetAttribute(c.volume,c.last)
-            end
-        end
-        for n=#playing,1,-1 do
-            local item = playing[n]
-            item.age = item.age + dt
-            if item.age>=5 or (item.sound.IsLoaded and not item.sound.IsPlaying) then
-                if item.preview and not item.sound.IsLoaded then
-                    notify("Sound unavailable. Try another preset.","warning","audio")
-                end
-                discard(n)
-            end
-        end
-    end
-    stopSounds = function() for n=#playing,1,-1 do discard(n) end end
-end
-
--- Cosmetic only. A local weapon can supply exact world endpoints with:
--- player.PlayerGui.GW_Custom_Hub.ShotTrace:Fire(muzzlePosition, impactPosition)
--- Switch off Estimate shots when using that event for a weapon.
-local updateTraces, stopTraces
-do
-    local page = pages[8]
-    local active, swatches = {}, {}
-    local currentTool, toolConnection, colour
-    local function clear()
-        for _,shot in ipairs(active) do
-            shot.a:Destroy()
-            shot.b:Destroy()
-        end
-        active = {}
-    end
-    Config.Tracers = LocalPlayer:GetAttribute("TsTraceEnabled") ~= false
-    Config.Estimate = LocalPlayer:GetAttribute("TsTraceEstimate") ~= false
-    Config.TraceTime = tonumber(LocalPlayer:GetAttribute("TsTraceTime")) or 240
-    Config.TraceTime = math.clamp(Config.TraceTime,60,800)
-    section(page,"BULLET TRACERS",0)
-    group(page,"TraceOptions",26,48)
-    toggle(page,26,"Tracers","Tracers","TraceToggle",0,function()
-        LocalPlayer:SetAttribute("TsTraceEnabled",Config.Tracers)
-        if not Config.Tracers then clear() end
-    end)
-    toggle(page,26,"Estimate shots","Estimate","EstimateToggle",220,function()
-        LocalPlayer:SetAttribute("TsTraceEstimate",Config.Estimate)
-    end)
-    section(page,"COLOUR",86)
-    local hex = element("TextBox",page,"TracerHex",0,159,168,40,surface,8)
-    hex.ClearTextOnFocus = false
-    hex.TextColor3,hex.TextSize,hex.Font = ink,15,Enum.Font.BuilderSansMedium
-    hex.PlaceholderText = "#RRGGBB"
-    local apply = element("TextButton",page,"ApplyHex",178,159,88,40,mint,8)
-    apply.Text,apply.TextColor3 = "Apply",panel
-    local preview = element("Frame",page,"Preview",276,159,154,40,surface,8)
-    local streak = element("Frame",preview,"Streak",13,18,128,4,ink,2)
-    local function setColour(value)
-        local digits = type(value)=="string" and value:match("^%s*#?(%x%x%x%x%x%x)%s*$")
-        if not digits then return false end
-        digits = digits:upper()
-        colour = rgb(tonumber(digits:sub(1,2),16),tonumber(digits:sub(3,4),16),tonumber(digits:sub(5,6),16))
-        hex.Text = "#"..digits
-        streak.BackgroundColor3 = colour
-        for _,item in ipairs(swatches) do item.Text = item.Name==digits and "✓" or "" end
-        LocalPlayer:SetAttribute("TsTraceColour",digits)
-        return true
-    end
-    for i,digits in ipairs({"FF4949","FF972B","FFDF41","41E599","28DAFF","537EFF","B45FFF","FF5FB8","FFFFFF"}) do
-        local button = element("TextButton",page,digits,5+(i-1)*48,113,36,36,palette[i][2],18)
-        button.BackgroundColor3 = Color3.fromHex(digits)
-        button.TextColor3 = panel
-        swatches[i] = button
-        listen(button,"Activated",function() setColour(digits) end)
-    end
-    local function applyHex()
-        if setColour(hex.Text) then notify("Tracer colour "..hex.Text,nil,"trace")
-        else
-            hex.Text = "#"..LocalPlayer:GetAttribute("TsTraceColour")
-            notify("Use six hex digits, for example #28DAFF.","warning","trace")
-        end
-    end
-    listen(apply,"Activated",applyHex)
-    listen(hex,"FocusLost",function(enter) if enter then applyHex() end end)
-    if not setColour(LocalPlayer:GetAttribute("TsTraceColour")) then setColour("28DAFF") end
-    local timing=group(page,"Timing",210,120)
-    rule(timing,16,60,398)
-    slider(210,"Fade time","TraceTime",60,800,1,"%.0f ms",page)
-    slider(271,"Hold repeat (shared)","RepeatHz",0,20,1,"%.0f / sec",page)
-    local note = label(page,"",1,343,275,38,12,muted)
-    note.TextWrapped = true
-    local test = element("TextButton",page,"TraceTest",282,343,148,37,surface,8)
-    test.Text = "Preview tracer"
-    local function draw(startPos,endPos)
-        if not Config.Tracers or typeof(startPos)~="Vector3" or typeof(endPos)~="Vector3" then return end
-        local distance = (startPos-endPos).Magnitude
-        if not (distance>0.01 and distance<100000) then return end
-        if #active>=32 then
-            local old = table.remove(active,1)
-            old.a:Destroy()
-            old.b:Destroy()
-        end
-        local a,b = Instance.new("Attachment"),Instance.new("Attachment")
-        a.Name,b.Name = "TsTraceStart","TsTraceEnd"
-        a.Parent,b.Parent = workspace.Terrain,workspace.Terrain
-        a.WorldPosition,b.WorldPosition = startPos,endPos
-        local beam = Instance.new("Beam")
-        beam.Name = "TsTracer"
-        beam.Attachment0,beam.Attachment1 = a,b
-        beam.FaceCamera,beam.LightEmission,beam.LightInfluence = true,1,0
-        beam.Width0,beam.Width1,beam.Segments = 0.045,0.025,1
-        beam.Color = ColorSequence.new(colour)
-        beam.Parent = a
-        table.insert(active,{a=a,b=b,beam=beam,age=0,duration=Config.TraceTime/1000})
-    end
-    -- The shared clock schedules cosmetic effects only. It never fires the tool.
-    local repeating, timeLeft, exactBurst = false,0,false
-    local sinceCue, sinceExact = 10,10
-    local releaseConnection, unequipConnection, previousRate
-    local function release()
-        repeating, timeLeft, exactBurst = false,0,false
-    end
-    local function shotSound()
-        playCue("Shot")
-        sinceCue = 0
-    end
-    local function ready(tool,character)
-        if not focused or not (Config.Tracers or Config.TsShotEnabled) or not Config.Estimate or not character
-            or not tool or tool.Parent~=character or UserInputService:GetFocusedTextBox() then return false end
-        local human = character:FindFirstChildOfClass("Humanoid")
-        if not human or human.Health<=0 then return false end
-        local ammo = tool:GetAttribute("Ammo")
-        return tool:GetAttribute("Reloading")~=true and tool:GetAttribute("IsReloading")~=true
-            and (type(ammo)~="number" or ammo>0)
-    end
-    listen(UserInputService,"WindowFocusReleased",release)
-    listen(UserInputService,"InputEnded",function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.KeyCode==Enum.KeyCode.ButtonR2 then
-            release()
-        end
-    end)
-    local event = Instance.new("BindableEvent")
-    event.Name = "ShotTrace"
-    event.Parent = ScreenGui
-    listen(event,"Event",function(a,b)
-        if typeof(a)=="Vector3" and typeof(b)=="Vector3" then
-            -- Prefer actual shot events when a weapon provides them.
-            if not repeating or exactBurst or sinceCue>0.035 then shotSound() end
-            sinceExact = 0
-            exactBurst = repeating
-            draw(a,b)
-        end
-    end)
-    listen(test,"Activated",function()
-        if not Config.Tracers then notify("Turn on Tracers first.","warning","trace") return end
-        local cam = workspace.CurrentCamera
-        if cam then
-            draw(cam.CFrame:PointToWorldSpace(Vector3.new(1,-0.65,-2)),
-                 cam.CFrame:PointToWorldSpace(Vector3.new(0,0,-45)))
-        end
-    end)
-    local filter = RaycastParams.new()
-    filter.FilterType = Enum.RaycastFilterType.Exclude
-    local function emitEstimate()
-        local camera,character = workspace.CurrentCamera,LocalPlayer.Character
-        if not Config.Estimate or not camera or not character
-            or not currentTool or currentTool.Parent~=character then return end
-        local source = currentTool:FindFirstChild("Muzzle",true)
-            or currentTool:FindFirstChild("FirePoint",true) or currentTool:FindFirstChild("Barrel",true)
-        if not source then return end
-        local origin
-        if source:IsA("Attachment") then origin=source.WorldPosition
-        elseif source:IsA("BasePart") then origin=source.Position end
-        if not origin then return end
-        shotSound()
-        if not Config.Tracers then return end
-        filter.FilterDescendantsInstances = {character,camera}
-        local view = camera.CFrame
-        local direction = view.LookVector*1000
-        local hit = workspace:Raycast(view.Position,direction,filter)
-        local goal = hit and hit.Position or view.Position+direction
-        local obstacle = workspace:Raycast(origin,goal-origin,filter)
-        draw(origin,obstacle and obstacle.Position or goal)
-    end
-    local function estimate()
-        if repeating or not ready(currentTool,LocalPlayer.Character) then return end
-        exactBurst = sinceExact<=0.035
-        if not exactBurst then emitEstimate() end
-        repeating = Config.RepeatHz>0
-        timeLeft = 1/math.max(1,Config.RepeatHz)
-    end
-    local function disconnectTool()
-        release()
-        if releaseConnection then releaseConnection:Disconnect() releaseConnection=nil end
-        if unequipConnection then unequipConnection:Disconnect() unequipConnection=nil end
-        if toolConnection then toolConnection:Disconnect() end
-        currentTool,toolConnection = nil,nil
-    end
-    local previousTime,previousEstimate
-    updateTraces = function(dt)
-        local char = LocalPlayer.Character
-        local tool = (Config.Tracers or Config.TsShotEnabled) and Config.Estimate and char and char:FindFirstChildOfClass("Tool") or nil
-        if tool~=currentTool then
-            disconnectTool()
-            currentTool = tool
-            if tool then
-                toolConnection = tool.Activated:Connect(estimate)
-                releaseConnection = tool.Deactivated:Connect(release)
-                unequipConnection = tool.Unequipped:Connect(release)
-            end
-        end
-        sinceCue,sinceExact = sinceCue+dt,sinceExact+dt
-        if previousRate~=Config.RepeatHz then
-            previousRate=Config.RepeatHz
-            for _,refresh in ipairs(refreshers) do refresh() end
-            timeLeft=math.min(timeLeft,1/math.max(1,previousRate))
-            LocalPlayer:SetAttribute("TsRepeatHz",previousRate)
-        end
-        if repeating then
-            if not ready(tool,char) or Config.RepeatHz<=0 then
-                release()
-            elseif not exactBurst then
-                timeLeft = timeLeft-dt
-                if timeLeft<=0 then
-                    emitEstimate()
-                    local period = 1/Config.RepeatHz
-                    timeLeft = period - ((-timeLeft)%period)
-                end
-            end
-        end
-        if previousTime~=Config.TraceTime then
-            LocalPlayer:SetAttribute("TsTraceTime",Config.TraceTime)
-            previousTime = Config.TraceTime
-        end
-        if previousEstimate~=Config.Estimate then
-            note.Text = Config.Estimate and "0 gives one tracer per activation."
-                or "Exact mode uses ShotTrace events."
-            previousEstimate = Config.Estimate
-        end
-        for n=#active,1,-1 do
-            local shot = active[n]
-            shot.age = shot.age+dt
-            if shot.age>=shot.duration then
-                shot.a:Destroy()
-                shot.b:Destroy()
-                table.remove(active,n)
-            else
-                shot.beam.Transparency = NumberSequence.new((shot.age/shot.duration)^2)
-            end
-        end
-    end
-    stopTraces = function() disconnectTool() clear() end
-end
 
 -- Configs are plain data. Codes accept only a version and bounded integers.
 local configRevision = 0
@@ -1685,7 +1370,7 @@ do
         for i,b in ipairs(buttons) do
             b.Text = slots[i] and slots[i].name or "Slot "..i
             b.TextTruncate = Enum.TextTruncate.AtEnd
-            b.BackgroundColor3 = i == n and rgb(12,32,25) or surface
+            b.BackgroundColor3 = i == n and rgb(34,23,20) or surface
             b.TextColor3 = i == n and mint or muted
         end
     end
@@ -1744,7 +1429,7 @@ do
         end
     end
     if apply(pref.code) then feedback.Text="Restored your last settings." end
-    if pref.rail then switchRail() end
+    if pref.rail and not compact then switchRail() end
     pref.compact=function() return compact end
     pref.snapshot=snapshot
     pref.save()
@@ -2019,7 +1704,7 @@ local function isFriend(model,player)
 end
 local updateFriends
 do
-    local page = pages[10]
+    local page = pages[8]
     local filter = element("TextBox",page,"FriendSearch",0,0,270,38,surface,9)
     filter.Font,filter.TextSize = Enum.Font.BuilderSansMedium,14
     filter.Text,filter.PlaceholderText = "","Find a player or bot"
@@ -2046,7 +1731,7 @@ do
     for i=1,5 do
         local row = element("Frame",roster,"FriendRow"..i,0,2+(i-1)*52,430,51,nil)
         if i>1 then rule(row,14,0,402) end
-        local avatarChip=element("TextLabel",row,"Initial",13,10,32,32,rgb(34,41,40),16)
+        local avatarChip=element("TextLabel",row,"Initial",13,10,32,32,rgb(30,30,33),16)
         avatarChip.TextColor3=mint
         local title = caption(row,"",56,5,245,22,15)
         local detail = label(row,"",56,26,245,19,12,muted)
@@ -2096,7 +1781,7 @@ do
         first=math.clamp(first,1,1+5*math.floor(math.max(0,total-1)/5))
         empty.Visible=total==0
         only.Text=onlyMarked and "✓  Friends only" or "All characters"
-        only.BackgroundColor3=onlyMarked and rgb(12,32,25) or surface
+        only.BackgroundColor3=onlyMarked and rgb(34,23,20) or surface
         for i,slot in ipairs(rows) do
             local e=entries[first+i-1]
             slot.entry=e
@@ -2482,8 +2167,6 @@ local function render(dt)
     refreshSession(dt)
     updateFriends(dt)
     refreshNotices(dt)
-    updateTraces(dt)
-    updateSounds(dt)
     expireConfirmation()
     if appliedRevision ~= configRevision then
         appliedRevision, previousMode, assistThisHold = configRevision, nil, nil
@@ -2622,8 +2305,6 @@ local function cleanup()
     pref.restoreSky()
     pref.save()
     markLayer:Destroy()
-    stopTraces()
-    stopSounds()
     releaseZoom()
     overlay:Destroy()
     RunService:UnbindFromRenderStep("GW_Hub")
@@ -2654,42 +2335,94 @@ end
 
 -- A local convenience lock. Only create the main interface after unlock.
 do
-    local card=element("Frame",ScreenGui,"Access",0,0,350,258,panel,16)
+    local card=element("Frame",ScreenGui,"Access",0,0,382,452,rgb(3,3,4),17)
     card.AnchorPoint=Vector2.new(0.5,0.5)
     card.Position=UDim2.fromScale(0.5,0.5)
     local fit=Instance.new("UIScale")
     fit.Parent=card
     local function resize()
         local size=ScreenGui.AbsoluteSize
-        fit.Scale=math.clamp(math.min((size.X-28)/350,(size.Y-28)/258),0.1,1)
+        fit.Scale=math.clamp(math.min((size.X-28)/382,(size.Y-28)/452),0.1,1)
     end
     resize()
     local resizeConn=ScreenGui.Changed:Connect(function(k) if k=="AbsoluteSize" then resize() end end)
     local rim=Instance.new("UIStroke")
     rim.Color=dim
     rim.Parent=card
-    element("Frame",card,"Dot",24,26,8,8,mint,4)
-    local name=label(card,brand,41,17,200,26,15,ink)
-    name.Font=Enum.Font.BuilderSansBold
-    local cancel=element("TextButton",card,"Cancel",294,14,34,32,surface,8)
-    cancel.Text="×"
-    cancel.TextSize=20
-    local heading=label(card,"Unlock your menu",24,55,302,32,24,ink)
-    heading.Font=Enum.Font.BuilderSansBold
-    local field=element("TextBox",card,"AccessKey",24,100,302,44,surface,9)
-    field.Text,field.PlaceholderText="","Enter access key"
+    local function center(parent,text,x,y,w,h,size,color)
+        local t=label(parent,text,x,y,w,h,size,color)
+        t.TextXAlignment=Enum.TextXAlignment.Center
+        return t
+    end
+    local function outline(parent,color)
+        local line=Instance.new("UIStroke")
+        line.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        line.Color=color
+        line.Parent=parent
+        return line
+    end
+    local function keyIcon(parent,x,y)
+        outline(element("Frame",parent,"Bow",x,y+6,10,10,nil,5),ink)
+        element("Frame",parent,"Stem",x+7,y+4,12,2,ink,1).Rotation=-45
+        element("Frame",parent,"Tooth",x+14,y+3,6,2,ink,1).Rotation=45
+    end
+    local cancel=element("TextButton",card,"Cancel",337,9,35,35)
+    cancel.Text,cancel.TextSize,cancel.TextColor3="×",21,muted
+    local badge=element("Frame",card,"Badge",166,20,50,50,rgb(16,16,19),25)
+    outline(badge,dim)
+    element("Frame",badge,"Diamond",15,15,20,20,ink,3).Rotation=45
+    element("Frame",badge,"Core",21,21,8,8,panel,1).Rotation=45
+    center(card,brand,0,78,382,29,22,ink).Font=Enum.Font.BuilderSansBold
+    center(card,"Enter your key to continue",0,108,382,19,13,muted)
+    local pill=element("Frame",card,"Status",139,135,104,22,rgb(34,23,20),11)
+    element("Frame",pill,"Dot",11,8,6,6,mint,3)
+    center(pill,"Local access",19,0,79,22,11,mint)
+    keyIcon(card,26,178)
+    label(card,"ACCESS KEY",55,175,180,22,11,muted).Font=Enum.Font.BuilderSansBold
+    local entry=element("Frame",card,"Entry",24,204,334,43,rgb(15,15,18),9)
+    local border=outline(entry,dim)
+    local field=element("TextBox",entry,"AccessKey",14,0,306,43)
+    field.Text,field.PlaceholderText="","Enter your access key"
+    field.TextXAlignment=Enum.TextXAlignment.Left
     field.TextColor3,field.PlaceholderColor3=ink,muted
-    field.Font,field.TextSize=Enum.Font.BuilderSansMedium,15
+    field.Font,field.TextSize=Enum.Font.BuilderSansMedium,14
     field.ClearTextOnFocus=false
-    local hint=label(card,"Keys are case-sensitive.",25,149,300,24,13,muted)
-    local go=element("TextButton",card,"Unlock",24,189,302,45,mint,9)
-    go.Text,go.TextColor3,go.Font="Unlock  →",panel,Enum.Font.BuilderSansBold
+    local go=element("TextButton",card,"Unlock",24,257,334,42,ink,9)
+    go.Text,go.TextColor3,go.Font="Verify key",panel,Enum.Font.BuilderSansBold
+    center(go,"→",293,0,32,42,18,panel)
+    local hint=center(card,"Keys are case-sensitive.",15,301,352,29,12,muted)
+    local help=element("TextButton",card,"KeyHelp",24,336,162,73,rgb(20,20,24),9)
+    local clear=element("TextButton",card,"ClearKey",196,336,162,73,rgb(20,20,24),9)
+    outline(element("Frame",help,"Ring",72,12,18,18,nil,9),ink)
+    center(help,"?",72,11,18,20,14,ink).Font=Enum.Font.BuilderSansBold
+    keyIcon(clear,71,13)
+    for _,pair in ipairs({{help,"Key help","How to unlock"},{clear,"Clear key","Start again"}}) do
+        center(pair[1],pair[2],0,32,162,19,13,ink).Font=Enum.Font.BuilderSansBold
+        center(pair[1],pair[3],0,51,162,16,11,muted)
+    end
+    center(card,"Ts HUB   /   Local verification",0,417,382,22,11,muted)
+    help.Activated:Connect(function()
+        hint.Text,hint.TextColor3="Enter the key exactly as given, then press Enter or Verify key.",ink
+    end)
+    clear.Activated:Connect(function()
+        field.Text=""
+        border.Color=dim
+        hint.Text,hint.TextColor3="Keys are case-sensitive.",muted
+        field:CaptureFocus()
+    end)
+    field.Changed:Connect(function(property)
+        if property=="Text" and field.Text~="" then
+            border.Color=dim
+            hint.Text,hint.TextColor3="Keys are case-sensitive.",muted
+        end
+    end)
     local done=false
     local function submit()
         if done then return end
         if field.Text~="Taylor" then
             field.Text=""
-            hint.Text,hint.TextColor3="Incorrect key. Try again.",rgb(255,136,136)
+            border.Color=rgb(162,65,72)
+            hint.Text,hint.TextColor3="Incorrect key. Check the spelling and try again.",rgb(255,136,136)
             return
         end
         done=true
