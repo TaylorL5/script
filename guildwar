@@ -112,7 +112,7 @@ local function label(parent, text, x, y, w, h, size, color)
     return item
 end
 
-local brand = "Tactix"
+local brand = "tactix.gg"
 local function glassPainter(layers,reflections)
     local function opacity(points)
         local keys={}
@@ -375,8 +375,6 @@ edge(search)
 local close = element("TextButton",content,"Minimize",854,15,34,34,pref.tone[9],7)
 close.Text, close.TextSize = "−",22
 local footer=element("Frame",content,"Divider",16,460,876,1,dim)
-local summary = label(content,"",699,470,193,21,12,muted)
-summary.TextXAlignment = Enum.TextXAlignment.Right
 local keycap = element("TextLabel",content,"ShiftHint",16,470,104,20,surface,5)
 keycap.Text,keycap.TextSize = pref.title(),11
 local viewHint=label(content,"Toggle menu",128,470,100,21,12,muted)
@@ -386,26 +384,42 @@ markLayer.Name = "TsTopBar"
 markLayer.ResetOnSpawn = false
 markLayer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 markLayer.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
-markLayer.DisplayOrder = ScreenGui.DisplayOrder+1
+markLayer.DisplayOrder = 2147483647
 markLayer.Parent = ScreenGui.Parent
-local mark = element("TextButton",markLayer,"Watermark",0,6,324,30,rgb(9,10,12),10)
+local mark = element("TextButton",markLayer,"Watermark",0,6,350,30,rgb(9,10,12),10)
 mark.AutoButtonColor = false
 edge(mark)
 local markScale = Instance.new("UIScale")
 markScale.Parent = mark
 mark.BackgroundTransparency=0.08
-local logo=caption(mark,brand,10,0,51,30,14)
+local logo=caption(mark,brand,10,0,77,30,14)
 logo.TextColor3=mint
+do
+    local badge=element("Frame",markLayer,"CornerBrand",0,0,108,30,rgb(9,10,12),10)
+    pref.cornerBrand=badge
+    badge.AnchorPoint=Vector2.new(0,1)
+    badge.Position=UDim2.new(0,10,1,-10)
+    badge.ZIndex=9
+    badge.Active=false
+    badge.Visible=Config.Watermark
+    badge.BackgroundTransparency=0.08
+    edge(badge)
+    local diamond=element("Frame",badge,"Emblem",12,10,10,10,mint,2)
+    diamond.Rotation=45
+    element("Frame",diamond,"Core",3,3,4,4,panel,1)
+    local word=caption(badge,brand,31,0,74,30,14)
+    word.Name="CornerName"
+end
 
-element("Frame",mark,"Divider",65,8,1,14,rgb(93,96,101))
-local fpsText=label(mark,"FPS: —",76,0,63,30,12,ink)
+element("Frame",mark,"Divider",91,8,1,14,rgb(93,96,101))
+local fpsText=label(mark,"FPS: —",102,0,63,30,12,ink)
 fpsText.Name="MarkFPS"
 do
-    for _,x in ipairs({141,239}) do element("Frame",mark,"Divider",x,8,1,14,rgb(93,96,101)) end
-    local population=label(mark,"Players",146,0,88,30,12,ink)
+    for _,x in ipairs({167,265}) do element("Frame",mark,"Divider",x,8,1,14,rgb(93,96,101)) end
+    local population=label(mark,"Players",172,0,88,30,12,ink)
     population.Name="MarkPlayers"
     population.TextXAlignment=Enum.TextXAlignment.Center
-    local clock=caption(mark,"--:--:--",242,0,78,30,12)
+    local clock=caption(mark,"--:--:--",268,0,78,30,12)
     clock.Name="MarkTime"
     clock.TextXAlignment=Enum.TextXAlignment.Center
     function pref.markStats(count)
@@ -846,7 +860,7 @@ local function toggleMenu()
     view.backdrop()
 end
 local markMoved = false
-mark.ZIndex = 1
+mark.ZIndex = 10
 listen(mark, "Activated", function(input)
     if markMoved and (not input or input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch) then return end
@@ -876,9 +890,9 @@ local placeKeys = function() end
 local function placeMark()
     local size = markLayer.AbsoluteSize
     if size.X <= 0 or size.Y <= 0 then return end
-    markScale.Scale = math.clamp((size.X-16)/324,0.1,1)
-    if docked then markX, markY = size.X-324*markScale.Scale-8, 6 end
-    markX = math.clamp(markX, 0, math.max(0, size.X - 324*markScale.Scale))
+    markScale.Scale = math.clamp((size.X-16)/350,0.1,1)
+    if docked then markX, markY = size.X-350*markScale.Scale-8, 6 end
+    markX = math.clamp(markX, 0, math.max(0, size.X - 350*markScale.Scale))
     markY = math.clamp(markY, 0, math.max(0, size.Y - 30*markScale.Scale))
     mark.Position = UDim2.fromOffset(math.floor(markX), math.floor(markY))
 end
@@ -914,8 +928,6 @@ local function layout()
     search.Position=UDim2.fromOffset(690-offset,15)
     close.Position=UDim2.fromOffset(854-offset,15)
     view.results.Position=UDim2.fromOffset(616-offset,54)
-    summary.Position=UDim2.fromOffset(699-offset,470)
-    summary.Visible=wide
     footer.Size=UDim2.fromOffset(876-offset,1)
     if view.single~=(not wide) then
         view.single=not wide
@@ -1399,6 +1411,7 @@ toggle(display,0,"Watermark","Watermark","TglMark",0,function()
     LocalPlayer:SetAttribute("GW_ShowMark",Config.Watermark)
     docked=true
     placeMark()
+    pref.cornerBrand.Visible=Config.Watermark
     mark.Visible=Config.Watermark
 end,32)
 mark.Visible=Config.Watermark
@@ -3344,7 +3357,7 @@ do
     title(themes,"Preview",446,0)
     local sample=extra(group(themes,"LiveTheme",31,250))
     sample.Position=UDim2.fromOffset(446,31)
-    caption(sample,"Tactix",20,18,390,30,20)
+    caption(sample,brand,20,18,390,30,20)
     label(sample,"Menu appearance",20,49,390,22,13,muted)
     rule(sample,20,85,390)
     caption(sample,"Accent colour",20,104,310,26,14)
@@ -3401,6 +3414,7 @@ do
         addLayer(content,0.32,true)
         addLayer(sidebar,0.27,true)
         addLayer(mark,0.29,true)
+        addLayer(pref.cornerBrand,0.29,true)
         addLayer(view.musicWindow,0.26,true)
         addLayer(view.side,0.26,true)
         addLayer(strip,0.42)
@@ -3806,7 +3820,6 @@ local function render(dt)
     end
     if armedAt and os.clock() - armedAt > 4 then disarm() end
     if previousMode ~= mode or previousRadius ~= Config.FovRadius then
-        summary.Text = string.upper(modes[mode][1]) .. "   /   " .. Config.FovRadius .. " px"
         locked, lockedPart, lastView, edgeTime = nil, nil, nil, 0
         lostTime = 0
         previousMode = mode
@@ -4093,7 +4106,7 @@ do
         pref.glass=not pref.glass
         paintGlass(true)
     end)
-    center(card,"Tactix   /   Local verification",0,473,382,22,11,muted)
+    center(card,brand.."   /   Local verification",0,473,382,22,11,muted)
     help.Activated:Connect(function()
         hint.Text,hint.TextColor3="Enter the key exactly as given, then press Enter or Verify key.",ink
     end)
@@ -4113,7 +4126,7 @@ do
     local function loading(enter)
         if not ScreenGui.Parent then return end
         card:Destroy()
-        local duration=10
+        local duration=6
         local accent=({rgb(174,169,255),rgb(255,106,119),rgb(234,238,246)})[pref.theme]
         local box=element("Frame",ScreenGui,"TactixLoading",0,0,360,246,rgb(5,6,10),24)
         box.AnchorPoint=Vector2.new(0.5,0.5)
@@ -4150,7 +4163,7 @@ do
         element("Frame",diamond,"Inset",8,8,16,16,rgb(13,14,21),3)
         local name=center(box,brand,0,133,360,32,25,ink)
         name.Font=Enum.Font.BuilderSansBold
-        local timer=center(box,"Opening in 10s",0,166,360,22,13,ink)
+        local timer=center(box,"Opening in "..duration.."s",0,166,360,22,13,ink)
         timer.Name="IntroCountdown"
         local rail=element("Frame",box,"IntroRail",26,207,259,5,rgb(63,65,76),3)
         local fill=element("Frame",rail,"IntroFill",0,0,0,5,accent,3)
@@ -4186,7 +4199,7 @@ do
                 light[1][2].Rotation=elapsed*65
             end
             local ready=elapsed>=duration-0.5
-            timer.Text=ready and "Opening Tactix…" or ("Opening in "..math.ceil(duration-elapsed).."s")
+            timer.Text=ready and "Opening "..brand.."…" or ("Opening in "..math.ceil(duration-elapsed).."s")
             fill.Size=UDim2.fromScale(p,1)
             percent.Text=math.floor(p*100).."%"
             if elapsed>=duration then
@@ -4212,7 +4225,7 @@ do
         resizeConn:Disconnect()
         field.TextEditable=false
         go.Text="Key correct"
-        hint.Text,hint.TextColor3="Opening Tactix…",rgb(103,221,169)
+        hint.Text,hint.TextColor3="Opening "..brand.."…",rgb(103,221,169)
         motion(go,0.15,{BackgroundColor3=rgb(103,221,169)})
         border.Color=rgb(103,221,169)
         motion(badge,0.24,{Rotation=90},Enum.EasingStyle.Quart)
