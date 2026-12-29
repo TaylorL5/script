@@ -725,6 +725,7 @@ do
     hint.TextWrapped=true
     setMode=function(index)
         mode=index
+        if view.syncPoint then view.syncPoint() end
         chosen.Text=modes[index][1].." selected"
         disarm()
         for i,entry in ipairs(modeButtons) do
@@ -822,7 +823,7 @@ local function layout()
     local barBottom=37
     view.arranging=true
     local single=size.X<730
-    local wide=not single and (view.active==3 or view.active==4 or view.active==9)
+    local wide=not single
     view.wide=wide
     local narrow=size.X<685
     if narrow~=view.narrow then view.sideOpen=not narrow end
@@ -830,7 +831,7 @@ local function layout()
     local menuWidth=single and 462 or 976
     local offset=wide and 0 or 446
     menu.Size=UDim2.fromOffset(menuWidth,622)
-    content.Position=UDim2.fromOffset(single and 0 or wide and 34 or 257,120)
+    content.Position=UDim2.fromOffset(single and 0 or 34,120)
     content.Size=UDim2.fromOffset(908-offset,502)
     sidebar.Size=UDim2.fromOffset(menuWidth,78)
     view.profile.Visible=not single
@@ -851,7 +852,8 @@ local function layout()
         view.single=not wide
         selectPage(view.active)
     end
-    pages[view.active].Size=UDim2.fromOffset(wide and 876 or 430,382)
+    for _,page in ipairs(pages) do page.Size=UDim2.fromOffset(wide and 876 or 430,382) end
+    if view.fitPages then view.fitPages(wide) end
     if view.fitVisuals then view.fitVisuals(wide) end
     if view.fitPickers then view.fitPickers(wide) end
     view.arranging=false
@@ -1172,7 +1174,7 @@ do
         buttons[i]=button
         listen(button,"Activated",function() join(i) end)
     end
-    show("Choose a destination below to switch sessions.")
+    show("Choose a destination to switch sessions.")
 end
 
 -- Shared panels keep related controls together without a border on each row.
@@ -1907,6 +1909,7 @@ do
         for _,refresh in ipairs(refreshers) do refresh() end
         view.refreshTint()
         paint()
+        if view.themeName then view.themeName() end
         switch(true)
         pref.save()
     end
@@ -2885,6 +2888,9 @@ do
     edge(filter)
     local only = element("TextButton",page,"FriendsOnly",280,26,150,38,surface,9)
     local roster=group(page,"Roster",76,237)
+    local second=group(page,"RosterRight",76,237)
+    second.Position=UDim2.fromOffset(446,76)
+    local capacity=5
     local rows,ids = {},setmetatable({},{__mode="k"})
     local serial,first,elapsed = 0,1,0
     local onlyMarked=false
@@ -2900,9 +2906,10 @@ do
         if not ids[obj] then serial=serial+1 ids[obj]=serial end
         return ids[obj]
     end
-    for i=1,5 do
-        local row = element("Frame",roster,"FriendRow"..i,0,1+(i-1)*47,430,47,nil)
-        if i>1 then rule(row,14,0,402) end
+    for i=1,10 do
+        local offset=(i-1)%5
+        local row = element("Frame",i<=5 and roster or second,"FriendRow"..i,0,1+offset*47,430,47,nil)
+        if offset>0 then rule(row,14,0,402) end
         local avatarChip=element("TextLabel",row,"Initial",13,8,32,32,rgb(30,30,33),16)
         avatarChip.TextColor3=mint
         local title = caption(row,"",56,3,245,22,14)
@@ -2950,13 +2957,13 @@ do
         end
         table.sort(entries,function(a,b) return a.id<b.id end)
         total=#entries
-        first=math.clamp(first,1,1+5*math.floor(math.max(0,total-1)/5))
+        first=math.clamp(first,1,1+capacity*math.floor(math.max(0,total-1)/capacity))
         empty.Visible=total==0
         only.Text=onlyMarked and "✓  Friends only" or "Friends only"
         only.TextColor3=onlyMarked and mint or muted
         only.BackgroundColor3=onlyMarked and pref.tone[2] or surface
         for i,slot in ipairs(rows) do
-            local e=entries[first+i-1]
+            local e=i<=capacity and entries[first+i-1] or nil
             slot.entry=e
             slot.row.Visible=e~=nil
             if e then
@@ -2968,19 +2975,198 @@ do
                 slot.button.TextColor3=e.friend and mint or ink
             end
         end
-        prev.Visible,nextPage.Visible=first>1,first+4<total
-        counter.Text=total==0 and "0 results" or (first.." – "..math.min(first+4,total).."  of  "..total)
+        prev.Visible,nextPage.Visible=first>1,first+capacity-1<total
+        counter.Text=total==0 and "0 results" or (first.." – "..math.min(first+capacity-1,total).."  of  "..total)
     end
-    listen(prev,"Activated",function() first=first-5 refreshFriends(0) end)
-    listen(nextPage,"Activated",function() first=first+5 refreshFriends(0) end)
+    listen(prev,"Activated",function() first=first-capacity refreshFriends(0) end)
+    listen(nextPage,"Activated",function() first=first+capacity refreshFriends(0) end)
     listen(only,"Activated",function() onlyMarked=not onlyMarked refreshFriends(1) end)
     listen(filter,"Changed",function(key) if key=="Text" then refreshFriends(1) end end)
+    function view.fitRoster(wide)
+        capacity=wide and 10 or 5
+        second.Visible=wide
+        if page.Visible then refreshFriends(1) end
+    end
     updateFriends=function(dt)
         if menu.Visible and page.Visible then
             elapsed=elapsed+dt
             if elapsed>=0.5 then elapsed=0 refreshFriends(0) end
         end
     end
+end
+
+-- Store compact bounds once so repeated resizing never compounds offsets.
+do
+    local changes,desktop={},{}
+    local function place(o,x,y,w,h)
+        local pos,size=o.Position,o.Size
+        table.insert(changes,{o,pos,size,UDim2.fromOffset(x or pos.X.Offset,y or pos.Y.Offset),
+            UDim2.fromOffset(w or size.X.Offset,h or size.Y.Offset)})
+    end
+    local function extra(o)
+        table.insert(desktop,o)
+        return o
+    end
+    local function title(parent,text,x,y)
+        local t=extra(caption(parent,text,x,y,430,18,13))
+        t.TextXAlignment=Enum.TextXAlignment.Center
+        extra(element("Frame",parent,"SectionLine",x+194,y+19,42,2,pref.tone[4],1))
+    end
+    local function each(parent,fn)
+        for _,o in ipairs(parent:GetChildren()) do
+            if o:IsA("GuiObject") then fn(o,o.Position.X.Offset,o.Position.Y.Offset,o.Name) end
+        end
+    end
+    local function find(parent,name)
+        for _,o in ipairs(parent:GetChildren()) do if o.Name==name then return o end end
+    end
+    local function shift(parent,lo,hi,dx,dy)
+        each(parent,function(o,x,y)
+            if y>=lo and y<=hi then place(o,x+dx,y+dy) end
+        end)
+    end
+    local home=pages[6]
+    local card=find(home,"MyPlayer")
+    place(card,0,26,430,354)
+    each(card,function(o,x,y,key)
+        if key=="Portrait" then
+            place(o,12,12,406,184)
+            each(o,function(piece,u,v,k)
+                if k=="Avatar" then place(piece,102,0,202,184)
+                else place(piece,u+127,v+25) end
+            end)
+        elseif key=="Divider" then place(o,x,y+201,394)
+        elseif x==109 then place(o,273,y+201)
+        else place(o,x,y+201, x==17 and 392 or nil) end
+    end)
+    shift(home,197,222,446,-197)
+    title(home,"Quick Links",446,148)
+    for i,key in ipairs({"Friends","Configs","Settings"}) do
+        place(find(home,"Quick"..key),446,179+(i-1)*71,430,58)
+    end
+
+    local server=pages[10]
+    shift(server,0,26,0,75)
+    shift(server,197,215,446,-122)
+    each(server,function(o,x,y) if y>=222 then place(o,446,101+(y-222)/54*69) end end)
+    local info=extra(group(server,"SessionInfo",272,47))
+    label(info,"Version",16,0,92,47,13,muted)
+    caption(info,tostring(game.PlaceVersion or "—"),109,0,305,47,14).TextXAlignment=Enum.TextXAlignment.Right
+
+    shift(aimPage,94,114,446,-94)
+    place(tracking,446,27,430,353)
+    each(tracking,function(o,x,y,k)
+        place(o,x,k=="Divider" and y/64*88 or 15+(y-4)/64*88)
+    end)
+    place(assist,0,26,430,152)
+    each(assist,function(row,x,y,k)
+        if k=="Divider" then place(row,16,76,398,1)
+        else
+            place(row,0,x==0 and 14 or 90,430,48)
+            each(row,function(o,u,v,n)
+                if n=="Glow" or n=="Checkbox" then place(o,u+220,v)
+                elseif n=="Label" then place(o,u,v,362) end
+            end)
+        end
+    end)
+    title(aimPage,"Aim Point",0,204)
+    local current=extra(group(aimPage,"CurrentPoint",231,149))
+    local point=caption(current,"",18,14,394,27,17)
+    local note=label(current,"",18,43,394,36,13,muted)
+    note.TextWrapped=true
+    local change=element("TextButton",current,"ChoosePoint",16,90,398,43,pref.tone[2],8)
+    change.Text="Change aim point   ›"
+    listen(change,"Activated",function() selectPage(2) end)
+    function view.syncPoint()
+        point.Text=modes[mode][1]
+        note.Text=mode==1 and "Auto checks the head and torso at any range." or "If this part is missing, aim falls back to Auto."
+    end
+    view.syncPoint()
+    local rig=find(targetPage,"Rig")
+    place(rig,0,26,430,353)
+    each(rig,function(o,x,y) place(o,x+124,y+40) end)
+    title(targetPage,"Selection",446,0)
+    local list=find(targetPage,"PointList")
+    place(list,446,26,430,273)
+    each(list,function(o,x,y)
+        place(o,x,y,416)
+        place(find(o,"Selected"),396,12)
+    end)
+    place(find(targetPage,"SelectedPart"),446,311)
+
+    local cfg=pages[5]
+    shift(cfg,0,63,0,48)
+    shift(cfg,79,195,0,70)
+    shift(cfg,210,329,446,-162)
+    place(find(cfg,"Note"),446,226)
+    local guideCard=extra(group(cfg,"CodeGuide",282,85))
+    caption(guideCard,"Sharing settings",15,10,398,22,14)
+    label(guideCard,"Export your current settings to copy the code. Paste a saved code above and select Import code to apply it.",15,34,398,42,13,muted).TextWrapped=true
+
+    for i,k in ipairs({"General","Themes","Alerts"}) do
+        place(find(settingsHost,k.."Tab"),(i-1)*296,0,284,32)
+    end
+    place(settings,0,46,876,336)
+    shift(settings,191,308,446,-191)
+    place(endCard,446,167)
+    place(display,0,27,430,196)
+    each(display,function(o,x,y)
+        if y>=98 then place(o,x,y+24)
+        elseif y>=96 then place(o,x,y+20)
+        elseif y>=48 then place(o,x,y+10)
+        else place(o,x,y+5) end
+    end)
+    local themes=find(settingsHost,"ThemesPanel")
+    place(themes,0,46,876,336)
+    title(themes,"Preview",446,0)
+    local sample=extra(group(themes,"LiveTheme",31,250))
+    sample.Position=UDim2.fromOffset(446,31)
+    caption(sample,"Tactix",20,18,390,30,20)
+    label(sample,"Menu appearance",20,49,390,22,13,muted)
+    rule(sample,20,85,390)
+    caption(sample,"Accent colour",20,104,310,26,14)
+    element("Frame",sample,"Accent",382,105,26,26,mint,6)
+    element("Frame",sample,"Rail",20,156,390,5,dim,3)
+    element("Frame",sample,"Progress",20,156,266,5,pref.tone[7],3)
+    element("Frame",sample,"Handle",278,151,15,15,mint,8)
+    local themeName=caption(sample,"",20,189,390,40,16)
+    function view.themeName() themeName.Text=({"Violet","Black & Red","Jet Black"})[pref.theme] end
+    view.themeName()
+    place(find(themes,"Note"),446,292)
+    local alerts=view.alerts
+    place(alerts,0,46,876,336)
+    shift(alerts,0,0,0,52)
+    shift(alerts,156,156,446,-104)
+    shift(alerts,221,221,446,-96)
+    shift(alerts,304,304,446,-82)
+    title(alerts,"Events",0,25)
+    title(alerts,"Size & Position",446,25)
+    title(alerts,"Sample Alert",0,222)
+    local demo=extra(group(alerts,"AlertPreview",247,52))
+    caption(demo,"Damage taken",14,0,125,52,13)
+    label(demo,"Left arm   ·   Front",143,0,160,52,13,muted)
+    caption(demo,"−18 HP",308,0,105,52,13).TextXAlignment=Enum.TextXAlignment.Right
+
+    local friends=pages[8]
+    place(find(friends,"FriendSearch"),0,26,716)
+    place(find(friends,"FriendsOnly"),726,26)
+    place(find(friends,"FriendNext"),806,326)
+    each(friends,function(o,x,y,k)
+        if k=="Label" or k=="SectionLine" or k=="Caption" then place(o,x+223,y) end
+    end)
+    local last
+    function view.fitPages(wide)
+        if last==wide then return end
+        last=wide
+        generalScale.Scale=wide and 1 or 0.9
+        for _,entry in ipairs(changes) do
+            entry[1].Position=entry[wide and 4 or 2]
+            entry[1].Size=entry[wide and 5 or 3]
+        end
+        for _,item in ipairs(desktop) do item.Visible=wide end
+        view.fitRoster(wide)
+    end
+    layout()
 end
 
 local function track(item)
