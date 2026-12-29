@@ -328,8 +328,6 @@ search.ClearTextOnFocus = true
 edge(search)
 local close = element("TextButton",content,"Minimize",854,15,34,34,pref.tone[9],7)
 close.Text, close.TextSize = "−",22
-local reopen = element("TextButton",ScreenGui,"OpenHub",12,80,76,36,surface,9)
-reopen.Text,reopen.Visible = brand,false
 local footer=element("Frame",content,"Divider",16,460,876,1,dim)
 local summary = label(content,"",699,470,193,21,12,muted)
 summary.TextXAlignment = Enum.TextXAlignment.Right
@@ -526,7 +524,7 @@ do
         "style glow colours colors compact match skeleton picker hsv hex custom",
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
-        "settings combat feed alert size damage dealt outgoing taken hit kill death move themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
+        "settings combat feed alert size damage dealt outgoing bullets hits armour taken hit kill death move themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "friends friend list ignore exclude bots",
         "world sky color colour atmosphere tint intensity strength custom hex sunset dusk","server rejoin hop low population switch lobby"}
     local results=element("Frame",content,"Results",671,51,228,50,rgb(8,8,9),8)
@@ -781,7 +779,6 @@ local function toggleMenu()
     disarm()
     drag = nil
     menu.Visible = not menu.Visible
-    reopen.Visible = not menu.Visible
 end
 local markMoved = false
 mark.ZIndex = 1
@@ -791,7 +788,6 @@ listen(mark, "Activated", function(input)
     toggleMenu()
 end)
 listen(close, "Activated", toggleMenu)
-listen(reopen, "Activated", toggleMenu)
 listen(UserInputService, "InputBegan", function(input, processed)
     if input.UserInputType~=Enum.UserInputType.Keyboard or UserInputService:GetFocusedTextBox() then return end
     if pref.listening then
@@ -1309,6 +1305,34 @@ unload.Size=UDim2.fromOffset(184,36)
 unload.Position=UDim2.fromOffset(236,10)
 unload.TextSize=13
 
+-- Only display armour values supplied by the game.
+local function numberStat(holder, key)
+    if not holder then return nil end
+    local value = holder:GetAttribute(key)
+    if type(value) == "number" then return value end
+    local obj = holder:FindFirstChild(key)
+    if obj and (obj:IsA("IntValue") or obj:IsA("NumberValue")) then return obj.Value end
+    return nil
+end
+local function readArmor(holder)
+    return numberStat(holder,"Armor") or numberStat(holder,"Armour")
+end
+local function maxArmor(holder)
+    return numberStat(holder,"MaxArmor") or numberStat(holder,"MaxArmour")
+end
+local function armorRatio(model, humanoid, player)
+    local effects = model:FindFirstChild("BodyEffects")
+    local stats = model:FindFirstChild("Stats")
+    local playerStats = player and (player:FindFirstChild("Stats") or player:FindFirstChild("leaderstats"))
+    local amount = readArmor(effects) or readArmor(model) or readArmor(humanoid)
+        or readArmor(stats) or readArmor(player) or readArmor(playerStats)
+    if not amount or amount <= 0 then return 0,amount and 0 or nil end
+    local maximum = maxArmor(effects) or maxArmor(model) or maxArmor(humanoid)
+        or maxArmor(stats) or maxArmor(player) or maxArmor(playerStats)
+    if not maximum or maximum <= 0 then maximum = Config.DefaultMaxArmor end
+    return math.clamp(amount/maximum,0,1),amount
+end
+
 -- Combat feed is independent of menu notices. Position is saved, edit mode is not.
 do
     local page=element("Frame",settingsHost,"AlertsPanel",0,46,430,336)
@@ -1454,7 +1478,6 @@ do
         drag=nil
         editor.Visible=on
         menu.Visible=not on
-        reopen.Visible=false
         lock.Text=on and "Moving" or "Locked"
         view.tickFeed(0)
         if not on then pref.save() end
@@ -1611,6 +1634,20 @@ do
         if amount<0.05 then return "<0.1 HP" end
         return (amount<1 and string.format("%.1f",amount) or tostring(math.floor(amount+0.5))).." HP"
     end
+    -- Optional exact source: the game's confirmed hit callback may fire
+    -- TactixBulletHit:Fire(victimHumanoid, bulletCount, appliedDamage, remainingHP, remainingArmour).
+    -- Once confirmed, use only these reports for that humanoid, avoiding duplicate health notices.
+    local confirmed=Instance.new("BindableEvent")
+    confirmed.Name="TactixBulletHit"
+    confirmed.Parent=ScreenGui
+    local receivers={}
+    listen(confirmed,"Event",function(h,count,amount,hp,armor)
+        if not receivers[h] then return end
+        local function valid(n) return type(n)=="number" and n>=0 and n<math.huge end
+        if not valid(count) or count<1 or count%1~=0 or not valid(amount) or amount==0 then return end
+        if not valid(hp) or (armor~=nil and not valid(armor)) then return end
+        receivers[h](count,amount,hp,armor)
+    end)
     function view.watchHuman(h)
         if watches[h] or not h.Parent then return end
         local model=h.Parent
@@ -1623,6 +1660,85 @@ do
         local old=h.Health
         local dead=old<=0
         local confirmedKill
+        local victim=Players:GetPlayerFromCharacter(model)
+        local function armour()
+            local _,amount=armorRatio(model,h,victim)
+            return amount
+        end
+        local previousArmor=armour()
+        local exact=false
+        local burst
+        local function removeBurst()
+            if not burst then return end
+            for i,record in ipairs(queue) do
+                if record==burst.item then table.remove(queue,i) break end
+            end
+            burst=nil
+        end
+        local function recordHit(count,amount,hp,armor,part)
+            if model==LocalPlayer.Character or not pref.feed.enabled or not pref.feed.dealt then return end
+            local now=feedTime
+            local continuing=false
+            if burst and now-burst.time<3 and burst.item then
+                for _,active in ipairs(queue) do if active==burst.item then continuing=true break end end
+            end
+            if not continuing then
+                burst={count=0,total=0}
+            elseif burst.item~=confirmedKill then
+                for i,record in ipairs(queue) do
+                    if record==burst.item then table.remove(queue,i) break end
+                end
+            end
+            local split=continuing and part~=burst.part and part~="bullet" and burst.part~="both" and now-burst.time<=0.12
+            burst.count=burst.count+(split and 0 or count)
+            burst.part=split and "both" or part
+            burst.hp=hp
+            burst.time=now
+            burst.total=burst.total+amount
+            local label=exact and (burst.count==1 and " bullet" or " bullets") or (burst.count==1 and " hit" or " hits")
+            local detail=string.format("%.0f",burst.count)..label.."  ·  "..who(victim or model)
+            local damage=hitAmount(burst.total):gsub(" HP"," dmg")
+            local meta=damage.."  ·  "..math.ceil(hp).." HP left"
+            if armor~=nil then meta=damage.."  ·  "..math.ceil(hp).." HP  ·  "..math.ceil(armor).." AR" end
+            if hp<=0 and confirmedKill then
+                burst.item=confirmedKill
+                confirmedKill.detail,confirmedKill.meta=detail,meta
+            else
+                burst.item=send("dealt","Damage dealt",detail,meta)
+            end
+            view.tickFeed(0)
+        end
+        receivers[h]=function(count,amount,hp,armor)
+            if model==LocalPlayer.Character then return end
+            if not exact then removeBurst() exact=true end
+            if armor==nil then armor=armour() end
+            recordHit(count,amount,hp,armor,"bullet")
+        end
+        local function onArmour()
+            local value=armour()
+            local prior=previousArmor
+            previousArmor=value
+            if exact or model==LocalPlayer.Character or not prior or not value or value>=prior or h.Health<=0 then return end
+            if credited(h,model) then recordHit(1,prior-value,h.Health,value,"armor") end
+        end
+        if model~=LocalPlayer.Character then
+            local observed={}
+            local function observe(holder)
+                if not holder or observed[holder] then return end
+                observed[holder]=true
+                for _,name in ipairs({"Armor","Armour"}) do
+                    if holder.GetAttributeChangedSignal then hook(holder:GetAttributeChangedSignal(name),onArmour) end
+                    local obj=holder:FindFirstChild(name)
+                    if obj and (obj:IsA("IntValue") or obj:IsA("NumberValue")) then hook(obj.Changed,onArmour) end
+                end
+                hook(holder.ChildAdded,function(obj)
+                    if obj.Name=="Armor" or obj.Name=="Armour" then hook(obj.Changed,onArmour) onArmour()
+                    elseif obj.Name=="BodyEffects" or obj.Name=="Stats" or obj.Name=="leaderstats" then observe(obj) onArmour() end
+                end)
+            end
+            observe(h) observe(model) observe(model:FindFirstChild("BodyEffects")) observe(model:FindFirstChild("Stats"))
+            if victim then observe(victim) observe(victim:FindFirstChild("Stats")) observe(victim:FindFirstChild("leaderstats")) end
+        end
         local function death()
             if dead then return end
             dead=true
@@ -1642,6 +1758,12 @@ do
             elseif source==LocalPlayer then
                 local side,dist=direction(model)
                 confirmedKill=send("kill","Kill confirmed",who(Players:GetPlayerFromCharacter(model) or model),bearing(side,dist,"Eliminated"))
+                if exact and confirmedKill and burst and burst.hp==0 and burst.item and feedTime-burst.time<0.18 then
+                    confirmedKill.detail,confirmedKill.meta=burst.item.detail,burst.item.meta
+                    for i,v in ipairs(queue) do if v==burst.item then table.remove(queue,i) break end end
+                    burst.item=confirmedKill
+                    view.tickFeed(0)
+                end
             end
         end
         hook(h.Died,death)
@@ -1663,6 +1785,7 @@ do
             if value>0 and dead then
                 dead=false
                 confirmedKill=nil
+                burst=nil
                 born,firstHit,lastHit,hits=os.clock(),nil,nil,0
             end
             if model==LocalPlayer.Character and value<before and before>0 then
@@ -1674,23 +1797,18 @@ do
                 damage(h,model,before-math.max(0,value),math.max(0,value))
             end
             if value<=0 then death() end
-            if model~=LocalPlayer.Character and before>0 and value<before
+            if not exact and model~=LocalPlayer.Character and before>0 and value<before
                 and pref.feed.enabled and pref.feed.dealt then
-                local amount=before-math.max(0,value)
-                if value<=0 and confirmedKill then
-                    confirmedKill.detail=hitAmount(amount).."  ·  "..confirmedKill.detail
-                    view.tickFeed(0)
-                elseif credited(h,model) or (value<=0 and attacker(h,model)==LocalPlayer) then
-                    local target=Players:GetPlayerFromCharacter(model) or model
-                    local detail=hitAmount(amount).."  ·  "..who(target)
-                    local meta=math.ceil(math.max(0,value)).." HP left"
-                    send("dealt","Damage dealt",detail,meta)
-                    view.tickFeed(0)
+                if credited(h,model) or (value<=0 and attacker(h,model)==LocalPlayer) then
+                    recordHit(1,before-math.max(0,value),math.max(0,value),armour(),"hp")
+                else
+                    burst=nil
                 end
             end
         end)
     end
     function view.unwatchHuman(h)
+        receivers[h]=nil
         local list=watches[h]
         if list then
             for _,c in ipairs(list) do c:Disconnect() end
@@ -2798,34 +2916,6 @@ local function updateBox(data,body)
     end
     data.wire.Adornee = body
     data.wire.AlwaysOnTop = not Config.VisibleOnly
-end
-
--- Only display armour values supplied by the game.
-local function numberStat(holder, key)
-    if not holder then return nil end
-    local value = holder:GetAttribute(key)
-    if type(value) == "number" then return value end
-    local obj = holder:FindFirstChild(key)
-    if obj and (obj:IsA("IntValue") or obj:IsA("NumberValue")) then return obj.Value end
-    return nil
-end
-local function readArmor(holder)
-    return numberStat(holder,"Armor") or numberStat(holder,"Armour")
-end
-local function maxArmor(holder)
-    return numberStat(holder,"MaxArmor") or numberStat(holder,"MaxArmour")
-end
-local function armorRatio(model, humanoid, player)
-    local effects = model:FindFirstChild("BodyEffects")
-    local stats = model:FindFirstChild("Stats")
-    local playerStats = player and (player:FindFirstChild("Stats") or player:FindFirstChild("leaderstats"))
-    local amount = readArmor(effects) or readArmor(model) or readArmor(humanoid)
-        or readArmor(stats) or readArmor(player) or readArmor(playerStats)
-    if not amount or amount <= 0 then return 0 end
-    local maximum = maxArmor(effects) or maxArmor(model) or maxArmor(humanoid)
-        or maxArmor(stats) or maxArmor(player) or maxArmor(playerStats)
-    if not maximum or maximum <= 0 then maximum = Config.DefaultMaxArmor end
-    return math.clamp(amount/maximum,0,1)
 end
 
 local function updateArmor(data, ratio)
