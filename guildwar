@@ -159,7 +159,7 @@ local function glassPainter(layers,reflections)
     return addLayer
 end
 Config.SkyTint,Config.SkyStrength=false,65
-local pref = {glass=false,feed={size=100,enabled=true,damage=true,dealt=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
+local pref = {glass=true,feed={size=100,enabled=true,damage=true,dealt=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
 function pref.title()
     return (pref.key:gsub("(%l)(%u)", "%1 %2"))
 end
@@ -3775,9 +3775,10 @@ function view.reveal(t)
     local remaining=1-t
     local ease=remaining*remaining*(2.45*remaining-1.45)
     local factor=view.fitScale or 1
-    local inset=factor*0.13*ease
+    local inset=factor*0.21*ease
     scale.Scale=factor-inset
-    menu.Position=UDim2.fromOffset(left+(view.fitWidth or 976)*inset/2,top+311*inset+32*remaining^3)
+    menu.Position=UDim2.fromOffset(left+(view.fitWidth or 976)*inset/2,top+311*inset+62*remaining^3)
+    sidebar.Position=UDim2.fromOffset(0,-108*math.max(0,1-t/0.82)^3)
 end
 if tweens and view.fitScale then
     view.introTime=0
@@ -3786,7 +3787,7 @@ end
 local function render(dt)
     if view.introTime then
         view.introTime=view.introTime+dt
-        local t=math.min(1,view.introTime/0.46)
+        local t=math.min(1,view.introTime/1.08)
         if drag or not menu.Visible then t=1 end
         view.reveal(t)
         if t>=1 then view.introTime=nil end
@@ -3990,7 +3991,7 @@ do
     local card=element("Frame",ScreenGui,"Access",0,0,382,506,rgb(3,3,4),17)
     card.AnchorPoint=Vector2.new(0.5,0.5)
     card.Position=UDim2.new(0.5,0,0.5,34)
-    motion(card,0.42,{Position=UDim2.fromScale(0.5,0.5)},Enum.EasingStyle.Back)
+    motion(card,0.66,{Position=UDim2.fromScale(0.5,0.5)},Enum.EasingStyle.Back)
     local fit=Instance.new("UIScale")
     fit.Parent=card
     local function resize()
@@ -4108,6 +4109,96 @@ do
             hint.Text,hint.TextColor3="Keys are case-sensitive.",muted
         end
     end)
+    -- Timed intro only. The counter measures elapsed time, not network progress.
+    local function loading(enter)
+        if not ScreenGui.Parent then return end
+        card:Destroy()
+        local duration=10
+        local accent=({rgb(174,169,255),rgb(255,106,119),rgb(234,238,246)})[pref.theme]
+        local box=element("Frame",ScreenGui,"TactixLoading",0,0,360,246,rgb(5,6,10),24)
+        box.AnchorPoint=Vector2.new(0.5,0.5)
+        box.Position=UDim2.fromScale(0.5,0.5)
+        local zoom=Instance.new("UIScale")
+        zoom.Parent=box
+        local films,light={},{}
+        if pref.glass then
+            local layer=glassPainter(films,light)
+            layer(box,0.31,true)
+            films[1].film.Visible=true
+            box.BackgroundTransparency=films[1].alpha
+        else
+            outline(box,dim)
+        end
+        local function orbit(name,radius)
+            local circle=element("Frame",box,name,180-radius,76-radius,radius*2,radius*2,nil,radius)
+            outline(circle,accent).Transparency=0.78
+            return circle
+        end
+        local outer=orbit("OuterOrbit",48)
+        local inner=orbit("InnerOrbit",36)
+        for i=0,2 do
+            local track=i==2 and inner or outer
+            local diameter=i==0 and 8 or 5
+            local bead=element("Frame",track,"OrbitLight",0,0,diameter,diameter,i==1 and ink or accent,5)
+            bead.AnchorPoint=Vector2.new(0.5,0.5)
+            bead.Position=UDim2.fromScale(0.5,i==1 and 1 or 0)
+            local halo=element("Frame",bead,"Halo",-4,-4,diameter+8,diameter+8,accent,10)
+            halo.BackgroundTransparency=0.84
+        end
+        local diamond=element("Frame",box,"LoadingDiamond",180,76,32,32,accent,6)
+        diamond.AnchorPoint=Vector2.new(0.5,0.5)
+        element("Frame",diamond,"Inset",8,8,16,16,rgb(13,14,21),3)
+        local name=center(box,brand,0,133,360,32,25,ink)
+        name.Font=Enum.Font.BuilderSansBold
+        local timer=center(box,"Opening in 10s",0,166,360,22,13,ink)
+        timer.Name="IntroCountdown"
+        local rail=element("Frame",box,"IntroRail",26,207,259,5,rgb(63,65,76),3)
+        local fill=element("Frame",rail,"IntroFill",0,0,0,5,accent,3)
+        local tip=element("Frame",fill,"Highlight",0,0,7,7,ink,4)
+        tip.AnchorPoint=Vector2.new(0.5,0.5)
+        tip.Position=UDim2.fromScale(1,0.5)
+        local percent=center(box,"0%",289,197,50,24,13,ink)
+        percent.Name="IntroPercent"
+        local elapsed,closed=0,false
+        local heartbeat,cleanup
+        local function stop()
+            if closed then return end
+            closed=true
+            if heartbeat then heartbeat:Disconnect() end
+            if cleanup then cleanup:Disconnect() end
+        end
+        local function step(dt)
+            if closed then return end
+            elapsed=math.min(duration,elapsed+dt)
+            local p=elapsed/duration
+            local size=ScreenGui.AbsoluteSize
+            local fitScale=math.clamp(math.min((size.X-32)/360,(size.Y-32)/246),0.1,1)
+            local rise=math.max(0,1-elapsed/0.86)
+            local exit=math.max(0,1-(duration-elapsed)/0.52)^3
+            zoom.Scale=fitScale*(1-0.21*rise^3+0.04*math.sin(rise*math.pi)-0.16*exit)
+            box.Position=UDim2.new(0.5,0,0.5,38*rise^3-32*exit)
+            outer.Rotation=elapsed*64+exit*100
+            inner.Rotation=90-elapsed*104-exit*140
+            diamond.Rotation=45+90*(elapsed/2-math.sin(math.pi*elapsed)/(2*math.pi))
+            diamond.BackgroundTransparency=0.08+0.08*math.cos(elapsed*math.pi)
+            if light[1] then
+                light[1][1].Rotation=36+28*math.sin(elapsed*1.4)
+                light[1][2].Rotation=elapsed*65
+            end
+            local ready=elapsed>=duration-0.5
+            timer.Text=ready and "Opening Tactix…" or ("Opening in "..math.ceil(duration-elapsed).."s")
+            fill.Size=UDim2.fromScale(p,1)
+            percent.Text=math.floor(p*100).."%"
+            if elapsed>=duration then
+                stop()
+                box:Destroy()
+                enter()
+            end
+        end
+        step(0)
+        cleanup=ScreenGui.Destroying:Connect(stop)
+        heartbeat=RunService.RenderStepped:Connect(step)
+    end
     local function submit()
         if done then return end
         if field.Text~="Taylor" then
@@ -4127,18 +4218,20 @@ do
         motion(badge,0.24,{Rotation=90},Enum.EasingStyle.Quart)
         local function enter()
             if not ScreenGui.Parent then return end
-            card:Destroy()
             shade:Destroy()
             ScreenGui.ScreenInsets=originalInsets
             launch()
         end
         local function leaveCard()
             if not ScreenGui.Parent then return end
-            local leave=motion(card,0.23,{Position=UDim2.new(0.5,0,0.5,-38)},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
-            motion(fit,0.23,{Scale=fit.Scale*0.85},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
-            if leave then leave.Completed:Once(enter) else enter() end
+            local leave=motion(card,0.46,{Position=UDim2.new(0.5,0,0.5,-38)},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+            motion(fit,0.46,{Scale=fit.Scale*0.85},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+            local function showIntro()
+                if RunService.RenderStepped then loading(enter) else card:Destroy() enter() end
+            end
+            if leave then leave.Completed:Once(showIntro) else showIntro() end
         end
-        if tweens then task.delay(0.45,leaveCard) else leaveCard() end
+        if tweens then task.delay(0.7,leaveCard) else leaveCard() end
     end
     go.Activated:Connect(submit)
     field.FocusLost:Connect(function(enter) if enter then submit() end end)
