@@ -9,17 +9,18 @@ local Players = game:GetService("Players")
 local Access = {
     DenyAll = false, -- true disables loading for everyone
     Users = {
-        -- [592080947] = true,
+        -- [123456789] = true,
     },
     Games = { -- game.GameId (entire experience)
-        -- [85144937817055] = true,
-        -- [123974602339071] = true,
+        -- [123456789] = true,
     },
     Places = { -- game.PlaceId (one place)
         -- [123456789] = true,
     },
 }
 
+-- A return starts a fresh set of UI and event connections in this verified session.
+local function startSession(returning)
 -- CONFIGURATION
 local Config = {
     DimStrength = 56,
@@ -289,6 +290,25 @@ pref.schemes={
 pref.tone=pref.schemes[pref.theme]
 -- The launcher owns only its own UI and session timer. Nothing in launch()
 -- runs until the user chooses Load GUI and passes the local access checks.
+local function cornerBrand(parent,accent,key)
+    local badge=element("Frame",parent,key,0,0,108,30,rgb(9,10,12),10)
+    badge.AnchorPoint=Vector2.new(0,1)
+    badge.Position=UDim2.new(0,10,1,-10)
+    badge.ZIndex=9
+    badge.Active=false
+    badge.Visible=Config.Watermark
+    badge.BackgroundTransparency=0.08
+    local rim=Instance.new("UIStroke")
+    rim.Color,rim.Transparency,rim.Parent=dim,0.46,badge
+    local diamond=element("Frame",badge,"Emblem",12,10,10,10,accent,2)
+    diamond.Rotation=45
+    element("Frame",diamond,"Core",3,3,4,4,panel,1)
+    local word=label(badge,brand,31,0,74,30,14,ink)
+    word.Font=Enum.Font.BuilderSansBold
+    word.Name="CornerName"
+    return badge,diamond
+end
+
 local function openHub(proceed)
     local place,universe,user=game.PlaceId or 0,game.GameId or 0,LocalPlayer.UserId
     local function denied()
@@ -323,6 +343,19 @@ local function openHub(proceed)
         return t
     end
     local mid,right=Enum.TextXAlignment.Center,Enum.TextXAlignment.Right
+    local markHost=Instance.new("ScreenGui")
+    markHost.Name="HubBrandLayer"
+    markHost.ResetOnSpawn=false
+    markHost.ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets
+    markHost.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+    markHost.DisplayOrder=2147483647
+    markHost.Parent=ScreenGui.Parent
+    local badge,emblem=cornerBrand(markHost,accent,"HubCornerBrand")
+    if pref.glass then
+        glass(badge,0.29,true)
+        badge.BackgroundTransparency=0.29
+        layers[1].film.Visible=true
+    end
     local hub=surfaceBox(ScreenGui,"LaunchHub",0,0,798,430,true)
     hub.AnchorPoint=Vector2.new(0.5,0.5)
     hub.Position=UDim2.fromScale(0.5,0.5)
@@ -397,6 +430,17 @@ local function openHub(proceed)
     switch(false)
     loadTab.Activated:Connect(function() switch(false) end)
     guideTab.Activated:Connect(function() switch(true) end)
+    local intro=RunService.RenderStepped and 0 or 1
+    local baseScale=1
+    local function reveal()
+        local left=1-intro
+        local ease=left*left*(2.5*left-1.5)
+        zoom.Scale=baseScale*(1-0.15*ease)
+        hub.Position=UDim2.new(0.5,0,0.5,36*left^3)
+        bar.Position=UDim2.fromOffset(14,14-30*left^3)
+        badge.Position=UDim2.new(0,10-130*left^3,1,-10)
+        emblem.Rotation=45-180*left^2
+    end
     local function fit()
         local size=ScreenGui.AbsoluteSize
         local narrow=size.X<650 and size.Y>size.X
@@ -409,14 +453,22 @@ local function openHub(proceed)
         live.Position=UDim2.fromOffset(narrow and 14 or 378,narrow and 429 or 82)
         gameCard.Position=UDim2.fromOffset(narrow and 14 or 378,narrow and 557 or 210)
         guide.Position=gameCard.Position
-        zoom.Scale=math.clamp(math.min((size.X-24)/w,(size.Y-24)/h),0.1,1)
+        baseScale=math.clamp(math.min((size.X-24)/w,(size.Y-24)/h),0.1,1)
+        reveal()
     end
     fit()
     local closed,clock,window,frames=false,0,0,0
     local sizeConn=ScreenGui.Changed:Connect(function(k) if k=="AbsoluteSize" then fit() end end)
     local function update(dt)
+        if closed then return end
         clock=clock+dt
-        if lights[1] then lights[1][2].Rotation=42+25*math.sin(clock) end
+        if intro<1 then
+            intro=math.min(1,clock/0.86)
+            reveal()
+        end
+        for _,light in ipairs(lights) do
+            light[2].Rotation=42+25*math.sin(clock)-95*(1-intro)^2
+        end
         window=window+dt
         frames=frames+1
         if window<0.5 and dt>0 then return end
@@ -437,6 +489,7 @@ local function openHub(proceed)
         if closed then return end
         closed=true
         sizeConn:Disconnect()
+        markHost:Destroy()
         if tickConn then tickConn:Disconnect() end
         if destroying then destroying:Disconnect() end
     end
@@ -597,22 +650,7 @@ markScale.Parent = mark
 mark.BackgroundTransparency=0.08
 local logo=caption(mark,brand,10,0,77,30,14)
 logo.TextColor3=mint
-do
-    local badge=element("Frame",markLayer,"CornerBrand",0,0,108,30,rgb(9,10,12),10)
-    pref.cornerBrand=badge
-    badge.AnchorPoint=Vector2.new(0,1)
-    badge.Position=UDim2.new(0,10,1,-10)
-    badge.ZIndex=9
-    badge.Active=false
-    badge.Visible=Config.Watermark
-    badge.BackgroundTransparency=0.08
-    edge(badge)
-    local diamond=element("Frame",badge,"Emblem",12,10,10,10,mint,2)
-    diamond.Rotation=45
-    element("Frame",diamond,"Core",3,3,4,4,panel,1)
-    local word=caption(badge,brand,31,0,74,30,14)
-    word.Name="CornerName"
-end
+pref.cornerBrand=cornerBrand(markLayer,mint,"CornerBrand")
 
 element("Frame",mark,"Divider",91,8,1,14,rgb(93,96,101))
 local fpsText=label(mark,"FPS: —",102,0,63,30,12,ink)
@@ -1603,11 +1641,11 @@ section(glowPanel,"GLOW",9)
 toggle(glowPanel,37,"Character glow","Glow","TglGlow",nil,nil,40)
 
 local settingsHost=settings
-settings=element("Frame",settingsHost,"GeneralPanel",0,40,430,342)
+settings=element("Frame",settingsHost,"GeneralPanel",0,40,430,410)
 local generalScale=Instance.new("UIScale")
-generalScale.Scale=0.9
+generalScale.Scale=0.83
 generalScale.Parent=settings
-settings.Position=UDim2.fromOffset(21,40)
+settings.Position=UDim2.fromOffset(36,40)
 section(settings,"DISPLAY",0)
 local display=group(settings,"Display",25,154)
 toggle(display,0,"Watermark","Watermark","TglMark",0,function()
@@ -1663,13 +1701,17 @@ for i,pair in ipairs({{pref.title(),"Menu"},{"F4","Keybinds"},{"RMB","Hold aim"}
     label(guide,pair[2],x+105,y,88,21,13,ink)
     end
 end
-local endCard=group(settings,"EndSession",322,56)
+local endCard=group(settings,"EndSession",313,96)
 caption(endCard,"End session",14,6,215,21,14)
 label(endCard,"Unload until the next launch.",14,27,220,21,12,muted)
 unload.Parent=endCard
 unload.Size=UDim2.fromOffset(184,36)
 unload.Position=UDim2.fromOffset(236,10)
 unload.TextSize=13
+view.backToHub=element("TextButton",endCard,"BackToHub",236,52,184,36,pref.tone[2],8)
+view.backToHub.Text="Back to Hub"
+view.backToHub.TextSize=13
+label(endCard,"Return without re-entering your key.",14,54,214,32,12,muted).TextWrapped=true
 
 -- Only display armour values supplied by the game.
 local function numberStat(holder, key)
@@ -3634,7 +3676,7 @@ do
     function view.fitPages(wide)
         if last==wide then return end
         last=wide
-        generalScale.Scale=wide and 1 or 0.9
+        generalScale.Scale=wide and 1 or 0.83
         for _,entry in ipairs(changes) do
             entry[1].Position=entry[wide and 4 or 2]
             entry[1].Size=entry[wide and 5 or 3]
@@ -4199,6 +4241,12 @@ local function cleanup()
     for _, connection in ipairs(connections) do connection:Disconnect() end
     for model in pairs(visuals) do remove(model) end
 end
+listen(view.backToHub,"Activated",function()
+    if stopped then return end
+    cleanup()
+    ScreenGui:Destroy()
+    task.defer(function() startSession(true) end)
+end)
 listen(unload, "Activated", function()
     local now = os.clock()
     if armedAt and now - armedAt <= 4 then
@@ -4242,6 +4290,122 @@ do
         return tween
     end
     motion(shade,0.28,{BackgroundTransparency=(100-Config.DimStrength)/100})
+    local function center(parent,text,x,y,w,h,size,color)
+        local t=label(parent,text,x,y,w,h,size,color)
+        t.TextXAlignment=Enum.TextXAlignment.Center
+        return t
+    end
+    local function outline(parent,color)
+        local line=Instance.new("UIStroke")
+        line.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        line.Color=color
+        line.Parent=parent
+        return line
+    end
+    -- Timed intro only. The counter measures elapsed time, not network progress.
+    local function loading(enter)
+        if not ScreenGui.Parent then return end
+        local duration=6
+        local accent=({rgb(174,169,255),rgb(255,106,119),rgb(234,238,246)})[pref.theme]
+        local box=element("Frame",ScreenGui,"TactixLoading",0,0,360,246,rgb(5,6,10),24)
+        box.AnchorPoint=Vector2.new(0.5,0.5)
+        box.Position=UDim2.fromScale(0.5,0.5)
+        local zoom=Instance.new("UIScale")
+        zoom.Parent=box
+        local films,light={},{}
+        if pref.glass then
+            local layer=glassPainter(films,light)
+            layer(box,0.31,true)
+            films[1].film.Visible=true
+            box.BackgroundTransparency=films[1].alpha
+        else
+            outline(box,dim)
+        end
+        local function orbit(name,radius)
+            local circle=element("Frame",box,name,180-radius,76-radius,radius*2,radius*2,nil,radius)
+            outline(circle,accent).Transparency=0.78
+            return circle
+        end
+        local outer=orbit("OuterOrbit",48)
+        local inner=orbit("InnerOrbit",36)
+        for i=0,2 do
+            local track=i==2 and inner or outer
+            local diameter=i==0 and 8 or 5
+            local bead=element("Frame",track,"OrbitLight",0,0,diameter,diameter,i==1 and ink or accent,5)
+            bead.AnchorPoint=Vector2.new(0.5,0.5)
+            bead.Position=UDim2.fromScale(0.5,i==1 and 1 or 0)
+            local halo=element("Frame",bead,"Halo",-4,-4,diameter+8,diameter+8,accent,10)
+            halo.BackgroundTransparency=0.84
+        end
+        local diamond=element("Frame",box,"LoadingDiamond",180,76,32,32,accent,6)
+        diamond.AnchorPoint=Vector2.new(0.5,0.5)
+        element("Frame",diamond,"Inset",8,8,16,16,rgb(13,14,21),3)
+        local name=center(box,brand,0,133,360,32,25,ink)
+        name.Font=Enum.Font.BuilderSansBold
+        local timer=center(box,"Opening in "..duration.."s",0,166,360,22,13,ink)
+        timer.Name="IntroCountdown"
+        local rail=element("Frame",box,"IntroRail",26,207,259,5,rgb(63,65,76),3)
+        local fill=element("Frame",rail,"IntroFill",0,0,0,5,accent,3)
+        local tip=element("Frame",fill,"Highlight",0,0,7,7,ink,4)
+        tip.AnchorPoint=Vector2.new(0.5,0.5)
+        tip.Position=UDim2.fromScale(1,0.5)
+        local percent=center(box,"0%",289,197,50,24,13,ink)
+        percent.Name="IntroPercent"
+        local elapsed,closed=0,false
+        local heartbeat,cleanup
+        local function stop()
+            if closed then return end
+            closed=true
+            if heartbeat then heartbeat:Disconnect() end
+            if cleanup then cleanup:Disconnect() end
+        end
+        local function step(dt)
+            if closed then return end
+            elapsed=math.min(duration,elapsed+dt)
+            local p=elapsed/duration
+            local size=ScreenGui.AbsoluteSize
+            local fitScale=math.clamp(math.min((size.X-32)/360,(size.Y-32)/246),0.1,1)
+            local rise=math.max(0,1-elapsed/0.86)
+            local exit=math.max(0,1-(duration-elapsed)/0.52)^3
+            zoom.Scale=fitScale*(1-0.21*rise^3+0.04*math.sin(rise*math.pi)-0.16*exit)
+            box.Position=UDim2.new(0.5,0,0.5,38*rise^3-32*exit)
+            outer.Rotation=elapsed*64+exit*100
+            inner.Rotation=90-elapsed*104-exit*140
+            diamond.Rotation=45+90*(elapsed/2-math.sin(math.pi*elapsed)/(2*math.pi))
+            diamond.BackgroundTransparency=0.08+0.08*math.cos(elapsed*math.pi)
+            if light[1] then
+                light[1][1].Rotation=36+28*math.sin(elapsed*1.4)
+                light[1][2].Rotation=elapsed*65
+            end
+            local ready=elapsed>=duration-0.5
+            timer.Text=ready and "Opening "..brand.."…" or ("Opening in "..math.ceil(duration-elapsed).."s")
+            fill.Size=UDim2.fromScale(p,1)
+            percent.Text=math.floor(p*100).."%"
+            if elapsed>=duration then
+                stop()
+                box:Destroy()
+                enter()
+            end
+        end
+        step(0)
+        cleanup=ScreenGui.Destroying:Connect(stop)
+        heartbeat=RunService.RenderStepped:Connect(step)
+    end
+        local function enter()
+            if not ScreenGui.Parent then return end
+            shade:Destroy()
+            ScreenGui.ScreenInsets=originalInsets
+            launch()
+        end
+    local function showHub()
+        openHub(function()
+            if RunService.RenderStepped then loading(enter) else enter() end
+        end)
+    end
+    if returning then
+        showHub()
+        return
+    end
     local card=element("Frame",ScreenGui,"Access",0,0,382,506,rgb(3,3,4),17)
     card.AnchorPoint=Vector2.new(0.5,0.5)
     card.Position=UDim2.new(0.5,0,0.5,34)
@@ -4257,18 +4421,6 @@ do
     local rim=Instance.new("UIStroke")
     rim.Color=dim
     rim.Parent=card
-    local function center(parent,text,x,y,w,h,size,color)
-        local t=label(parent,text,x,y,w,h,size,color)
-        t.TextXAlignment=Enum.TextXAlignment.Center
-        return t
-    end
-    local function outline(parent,color)
-        local line=Instance.new("UIStroke")
-        line.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-        line.Color=color
-        line.Parent=parent
-        return line
-    end
     local function keyIcon(parent,x,y)
         outline(element("Frame",parent,"Bow",x,y+6,10,10,nil,5),ink)
         element("Frame",parent,"Stem",x+7,y+4,12,2,ink,1).Rotation=-45
@@ -4363,95 +4515,6 @@ do
             hint.Text,hint.TextColor3="Keys are case-sensitive.",muted
         end
     end)
-    -- Timed intro only. The counter measures elapsed time, not network progress.
-    local function loading(enter)
-        if not ScreenGui.Parent then return end
-        local duration=6
-        local accent=({rgb(174,169,255),rgb(255,106,119),rgb(234,238,246)})[pref.theme]
-        local box=element("Frame",ScreenGui,"TactixLoading",0,0,360,246,rgb(5,6,10),24)
-        box.AnchorPoint=Vector2.new(0.5,0.5)
-        box.Position=UDim2.fromScale(0.5,0.5)
-        local zoom=Instance.new("UIScale")
-        zoom.Parent=box
-        local films,light={},{}
-        if pref.glass then
-            local layer=glassPainter(films,light)
-            layer(box,0.31,true)
-            films[1].film.Visible=true
-            box.BackgroundTransparency=films[1].alpha
-        else
-            outline(box,dim)
-        end
-        local function orbit(name,radius)
-            local circle=element("Frame",box,name,180-radius,76-radius,radius*2,radius*2,nil,radius)
-            outline(circle,accent).Transparency=0.78
-            return circle
-        end
-        local outer=orbit("OuterOrbit",48)
-        local inner=orbit("InnerOrbit",36)
-        for i=0,2 do
-            local track=i==2 and inner or outer
-            local diameter=i==0 and 8 or 5
-            local bead=element("Frame",track,"OrbitLight",0,0,diameter,diameter,i==1 and ink or accent,5)
-            bead.AnchorPoint=Vector2.new(0.5,0.5)
-            bead.Position=UDim2.fromScale(0.5,i==1 and 1 or 0)
-            local halo=element("Frame",bead,"Halo",-4,-4,diameter+8,diameter+8,accent,10)
-            halo.BackgroundTransparency=0.84
-        end
-        local diamond=element("Frame",box,"LoadingDiamond",180,76,32,32,accent,6)
-        diamond.AnchorPoint=Vector2.new(0.5,0.5)
-        element("Frame",diamond,"Inset",8,8,16,16,rgb(13,14,21),3)
-        local name=center(box,brand,0,133,360,32,25,ink)
-        name.Font=Enum.Font.BuilderSansBold
-        local timer=center(box,"Opening in "..duration.."s",0,166,360,22,13,ink)
-        timer.Name="IntroCountdown"
-        local rail=element("Frame",box,"IntroRail",26,207,259,5,rgb(63,65,76),3)
-        local fill=element("Frame",rail,"IntroFill",0,0,0,5,accent,3)
-        local tip=element("Frame",fill,"Highlight",0,0,7,7,ink,4)
-        tip.AnchorPoint=Vector2.new(0.5,0.5)
-        tip.Position=UDim2.fromScale(1,0.5)
-        local percent=center(box,"0%",289,197,50,24,13,ink)
-        percent.Name="IntroPercent"
-        local elapsed,closed=0,false
-        local heartbeat,cleanup
-        local function stop()
-            if closed then return end
-            closed=true
-            if heartbeat then heartbeat:Disconnect() end
-            if cleanup then cleanup:Disconnect() end
-        end
-        local function step(dt)
-            if closed then return end
-            elapsed=math.min(duration,elapsed+dt)
-            local p=elapsed/duration
-            local size=ScreenGui.AbsoluteSize
-            local fitScale=math.clamp(math.min((size.X-32)/360,(size.Y-32)/246),0.1,1)
-            local rise=math.max(0,1-elapsed/0.86)
-            local exit=math.max(0,1-(duration-elapsed)/0.52)^3
-            zoom.Scale=fitScale*(1-0.21*rise^3+0.04*math.sin(rise*math.pi)-0.16*exit)
-            box.Position=UDim2.new(0.5,0,0.5,38*rise^3-32*exit)
-            outer.Rotation=elapsed*64+exit*100
-            inner.Rotation=90-elapsed*104-exit*140
-            diamond.Rotation=45+90*(elapsed/2-math.sin(math.pi*elapsed)/(2*math.pi))
-            diamond.BackgroundTransparency=0.08+0.08*math.cos(elapsed*math.pi)
-            if light[1] then
-                light[1][1].Rotation=36+28*math.sin(elapsed*1.4)
-                light[1][2].Rotation=elapsed*65
-            end
-            local ready=elapsed>=duration-0.5
-            timer.Text=ready and "Opening "..brand.."…" or ("Opening in "..math.ceil(duration-elapsed).."s")
-            fill.Size=UDim2.fromScale(p,1)
-            percent.Text=math.floor(p*100).."%"
-            if elapsed>=duration then
-                stop()
-                box:Destroy()
-                enter()
-            end
-        end
-        step(0)
-        cleanup=ScreenGui.Destroying:Connect(stop)
-        heartbeat=RunService.RenderStepped:Connect(step)
-    end
     local function submit()
         if done then return end
         if field.Text~="Taylor" then
@@ -4469,12 +4532,6 @@ do
         motion(go,0.15,{BackgroundColor3=rgb(103,221,169)})
         border.Color=rgb(103,221,169)
         motion(badge,0.24,{Rotation=90},Enum.EasingStyle.Quart)
-        local function enter()
-            if not ScreenGui.Parent then return end
-            shade:Destroy()
-            ScreenGui.ScreenInsets=originalInsets
-            launch()
-        end
         local function leaveCard()
             if not ScreenGui.Parent then return end
             local leave=motion(card,0.46,{Position=UDim2.new(0.5,0,0.5,-38)},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
@@ -4482,9 +4539,7 @@ do
             local function showIntro()
                 if not ScreenGui.Parent then return end
                 card:Destroy()
-                openHub(function()
-                    if RunService.RenderStepped then loading(enter) else enter() end
-                end)
+                showHub()
             end
             if leave then leave.Completed:Once(showIntro) else showIntro() end
         end
@@ -4496,4 +4551,6 @@ do
         if not done then done=true resizeConn:Disconnect() ScreenGui:Destroy() end
     end)
 end
+end
+startSession(false)
 -- END Tactix
