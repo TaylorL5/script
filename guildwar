@@ -13,7 +13,7 @@ local Whitelist = {
     },
     Games = { -- Universe ID (game.GameId), allowing every place in the experience
         -- [10773075885] = true,
-        -- [85144937817055] = true,
+        -- [10773075885] = true,
     },
 }
 
