@@ -9,11 +9,11 @@ local Players = game:GetService("Players")
 local Whitelist = {
     Places = { -- The number after /games/ in a Roblox game link
         -- [85144937817055] = true,
-        -- [123974602339071] = true,
+        -- [85144937817055] = true,
     },
     Games = { -- Universe ID (game.GameId), allowing every place in the experience
         -- [85144937817055] = true,
-        -- [123974602339071] = true,
+        -- [85144937817055] = true,
     },
 }
 
