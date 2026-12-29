@@ -1,4 +1,4 @@
--- START Ts HUB
+-- START Tactix
 -- Requires Roblox client APIs
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -50,7 +50,7 @@ local connections = {}
 local function listen(source, event, callback)
     local ok, signal = pcall(function() return source[event] end)
     if not ok or not signal then
-        warn("Ts HUB: missing event " .. event .. " on " .. tostring(source))
+        warn("Tactix: missing event " .. event .. " on " .. tostring(source))
         return
     end
     local connection = signal:Connect(callback)
@@ -58,8 +58,8 @@ local function listen(source, event, callback)
 end
 
 local rgb = Color3.fromRGB
-local ink, muted, mint = rgb(242,242,244), rgb(161,161,168), rgb(255,159,118)
-local panel, surface, dim = rgb(0,0,0), rgb(13,13,15), rgb(43,43,47)
+local ink, muted, mint = rgb(242,242,244), rgb(161,161,168), rgb(145,141,255)
+local panel, surface, dim = rgb(0,0,0), rgb(10,10,12), rgb(34,34,39)
 local tweens = game:GetService("TweenService")
 local function finishButton(item)
     item.AutoButtonColor = false
@@ -112,7 +112,7 @@ local function label(parent, text, x, y, w, h, size, color)
     return item
 end
 
-local brand = "Ts HUB"
+local brand = "Tactix"
 local function launch()
 Config.SkyTint,Config.SkyStrength=false,65
 local pref = {sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
@@ -125,6 +125,7 @@ function pref.valid(name)
 end
 do
     local http=game:GetService("HttpService")
+    -- Retain the previous storage name for existing profiles.
     local path="TsHub_"..tostring(LocalPlayer.UserId).."_v3.json"
     local cache="TsHubAutoV3"
     local attrs={"GW_ShowMark","GW_ShowKeys","TsHubNotify"}
@@ -188,7 +189,7 @@ do
     end
 end
 Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
-local menu = element("Frame", ScreenGui, "Menu", 14, 52, 976, 522, panel, 12)
+local menu = element("Frame", ScreenGui, "Menu", 14, 52, 976, 622, nil)
 local scale = Instance.new("UIScale")
 scale.Parent = menu
 local function edge(parent)
@@ -265,21 +266,23 @@ end
 local function rule(parent,x,y,w)
     element("Frame",parent,"Divider",x,y,w,1,dim)
 end
-edge(menu)
 local compact=false
-local content=element("Frame",menu,"Content",0,0,960,522)
-local sidebar=element("Frame",menu,"Workspace",0,0,64,522,rgb(5,5,6),12)
-element("Frame",sidebar,"Divider",63,9,1,504,dim)
-local plaque=element("TextButton",sidebar,"Badge",10,10,44,38,nil)
-element("Frame",plaque,"Gem",14,11,16,16,mint,3).Rotation=45
-element("Frame",plaque,"Core",18,15,8,8,panel,1).Rotation=45
+local content=element("Frame",menu,"Content",34,120,908,502,rgb(18,18,21),10)
+edge(content)
+local sidebar=element("Frame",menu,"Workspace",0,0,976,78,rgb(10,10,12),12)
+sidebar.ZIndex=3
+edge(sidebar)
 local applyLayout
-local header=element("Frame",content,"Drag",80,4,640,56)
-local heading=caption(header,"Home",2,5,218,24,18)
-local subtitle=label(header,"",2,30,230,18,12,muted)
-local companion=caption(header,"",448,5,186,24,18)
-local detail=label(header,"",448,30,192,18,12,muted)
-local search=element("TextBox",content,"Search",728,13,171,34,surface,7)
+local header=element("Frame",sidebar,"Drag",0,0,180,78)
+local heading=caption(header,"Visuals",24,11,153,28,20)
+local subtitle=label(header,brand,24,41,148,20,13,mint)
+local plaque=element("TextButton",sidebar,"Badge",673,15,48,48,nil)
+for i=1,2 do
+    local pane=element("Frame",plaque,"Column",12+(i-1)*14,14,10,20,muted,2)
+    if i==2 then pane.BackgroundTransparency=0.48 end
+end
+local strip=element("Frame",content,"Categories",8,7,892,50,surface,7)
+local search=element("TextBox",content,"Search",690,15,154,34,rgb(19,19,23),7)
 local lens=element("Frame",search,"Lens",13,11,11,11,nil,6)
 local lensLine=Instance.new("UIStroke")
 lensLine.Color,lensLine.Thickness,lensLine.Parent=muted,1.5,lens
@@ -294,16 +297,16 @@ search.Text,search.TextColor3,search.TextSize = "",ink,13
 search.Font = Enum.Font.BuilderSansMedium
 search.ClearTextOnFocus = true
 edge(search)
-local close = element("TextButton",content,"Minimize",910,13,34,34,surface,7)
+local close = element("TextButton",content,"Minimize",854,15,34,34,rgb(19,19,23),7)
 close.Text, close.TextSize = "−",22
 local reopen = element("TextButton",ScreenGui,"OpenHub",12,80,76,36,surface,9)
 reopen.Text,reopen.Visible = brand,false
-local footer=element("Frame",content,"Divider",82,479,860,1,dim)
-local summary = label(content,"",765,489,193,21,12,muted)
+local footer=element("Frame",content,"Divider",16,460,876,1,dim)
+local summary = label(content,"",699,470,193,21,12,muted)
 summary.TextXAlignment = Enum.TextXAlignment.Right
-local keycap = element("TextLabel",content,"ShiftHint",82,490,104,20,surface,5)
+local keycap = element("TextLabel",content,"ShiftHint",16,470,104,20,surface,5)
 keycap.Text,keycap.TextSize = pref.title(),11
-label(content,"Toggle menu",195,489,114,21,12,muted)
+label(content,"Toggle menu",128,470,100,21,12,muted)
 -- The watermark uses the device-safe top edge independently of Roblox's top bar.
 local markLayer = Instance.new("ScreenGui")
 markLayer.Name = "TsTopBar"
@@ -318,9 +321,9 @@ edge(mark)
 local markScale = Instance.new("UIScale")
 markScale.Parent = mark
 mark.BackgroundTransparency=0.08
-local logo=caption(mark,"Ts",11,0,16,27,13)
-logo.TextColor3=rgb(93,221,255)
-caption(mark,"HUB",29,0,32,27,13)
+local logo=caption(mark,brand,10,0,51,27,14)
+logo.TextColor3=mint
+
 element("Frame",mark,"Divider",65,7,1,13,rgb(93,96,101))
 local fpsText=label(mark,"FPS: —",76,0,61,27,12,ink)
 fpsText.Name="MarkFPS"
@@ -351,26 +354,28 @@ local function disarm()
 end
 disarm()
 local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Friends","World","Server"}
-local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
-    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Exclude players and bots","Sky colour and atmosphere","Rejoin or switch servers"}
-local indicators,navNames,navIcons = {},{},{}
+local navIcons={}
 local refreshFriends,hideSearch
 -- Small line icons drawn at native resolution, without external assets.
-local function navIcon(parent,index,shift)
+local function navIcon(parent,index,shift,large)
     local parts = {}
     local function line(x,y,w,h,angle,radius,outline)
-        local item = element("Frame",parent,"Glyph",x+14,y+9+(shift or 0),w,h,muted,radius or 1)
+        local k=large and 1.62 or 1
+        local item=element("Frame",parent,"Glyph",(large and 24 or 22)+(x-8)*k,
+            (large and 24 or 17)+(y-8)*k+(shift or 0),w*k,h*k,muted,(radius or 1)*k)
         item.Rotation=angle or 0
         if outline then
             item.BackgroundTransparency=1
             local rim=Instance.new("UIStroke")
-            rim.Thickness=1.4
+            rim.Thickness=large and 2 or 1.4
             rim.Color=muted
             rim.Parent=item
             table.insert(parts,{rim,"Color"})
         else table.insert(parts,{item,"BackgroundColor3"}) end
     end
-    if index==6 then
+    if index==6 and large then
+        line(4,0,8,8,0,4) line(1,9,14,7,0,4)
+    elseif index==6 then
         for x=0,1 do for y=0,1 do line(1+x*8,1+y*8,6,6,0,2) end end
     elseif index==1 then
         line(2,2,12,12,0,6,true) line(7,0,2,5) line(7,11,2,5) line(0,7,5,2) line(11,7,5,2)
@@ -383,7 +388,7 @@ local function navIcon(parent,index,shift)
     elseif index==8 then
         line(1,2,5,5,0,3) line(8,2,5,5,0,3) line(0,9,7,5,0,3) line(8,9,7,5,0,3)
     elseif index==3 then
-        line(0,3,16,10,0,5,true) line(6,6,4,4,0,2)
+        line(0,3,16,10,0,5,true) line(5,5,6,6,0,3)
     elseif index==4 then
         line(2,2,11,11,45,2,true) line(6,6,3,3,45)
     elseif index==5 then
@@ -393,54 +398,64 @@ local function navIcon(parent,index,shift)
     end
     return function(color) for _,p in ipairs(parts) do p[1][p[2]]=color end end
 end
-local view={active=6,pairs={2,1,4,3,8,10,9,5,7,6},single=false}
+local view={active=3,pairs={2,1,4,3,8,10,9,5,7,6},single=false,order={6,3,1,8,9},groups={}}
+view.profile=element("Frame",sidebar,"Profile",759,9,203,60)
+view.bar=element("Frame",content,"TabLine",16,54,100,3,rgb(140,95,244),2)
+view.bar.ZIndex=3
+view.activeBadge=caption(content,brand,364,467,180,26,13)
+view.activeBadge.TextXAlignment=Enum.TextXAlignment.Center
+view.activeBadge.TextColor3=muted
 local function selectPage(index)
     if hideSearch then hideSearch() end
     disarm()
     view.active=index
     local other=view.pairs[index]
-    heading.Text,subtitle.Text=titles[index],descriptions[index]
-    companion.Text,detail.Text=titles[other],descriptions[other]
-    companion.Visible,detail.Visible=not view.single,not view.single
+    local first=0
+    for _,id in ipairs(view.order) do
+        local on=id==index or id==other
+        if on then first=id end
+        view.groups[id].BackgroundTransparency=on and 0 or 1
+        navIcons[id](on and ink or rgb(156,156,165))
+    end
+    heading.Text=titles[index]
+    subtitle.Text=brand
+    view.activeBadge.Visible=not view.single
     for i,button in ipairs(tabs) do
+        local active=i==index
+        button.Visible=active or i==other
+        local x=(view.single and 10 or 55)+(i==first and 0 or (view.single and 110 or 270))
+        local width=view.single and 106 or 226
+        button.Position=UDim2.fromOffset(x,9)
+        button.Size=UDim2.fromOffset(width,44)
+        button.TextColor3=active and ink or muted
+        if active then
+            view.bar.Position=UDim2.fromOffset(x+width/2-33,52)
+            view.bar.Size=UDim2.fromOffset(66,3)
+        end
         local paired=not view.single and i==other
-        pages[i].Visible=i==index or paired
-        pages[i].Position=UDim2.fromOffset(paired and 528 or 82,70)
-        indicators[i].Visible = i == index
-        button.BackgroundColor3=i==index and rgb(35,24,21) or rgb(5,5,6)
-        navNames[i].TextColor3 = i == index and ink or muted
-        navIcons[i](i==index and mint or paired and ink or rgb(110,110,118))
+        pages[i].Visible=active or paired
+        pages[i].Position=UDim2.fromOffset(paired and 462 or 16,68)
     end
     unload.Visible=pages[7].Visible
     if pages[8].Visible and refreshFriends then refreshFriends(1) end
 end
 for i,title in ipairs(titles) do
-    local key = i == 3 and "Visual" or title
-    local y=({144,182,230,268,354,58,440,316,402,96})[i]
-    local button=element("TextButton",sidebar,key.."Tab",10,y,44,34,rgb(5,5,6),7)
-    navNames[i]=label(button,title,53,1,86,31,13,ink)
-    local tip=navNames[i]
-    tip.BackgroundTransparency=0
-    tip.BackgroundColor3=rgb(25,25,28)
-    tip.TextXAlignment=Enum.TextXAlignment.Center
-    tip.Visible=false
-    tip.ZIndex=4
-    local round=Instance.new("UICorner")
-    round.CornerRadius=UDim.new(0,6)
-    round.Parent=tip
-    navIcons[i]=navIcon(button,i)
-    indicators[i]=element("Frame",button,"Active",0,9,2,16,mint,1)
-    tabs[i]=button
-    pages[i]=element("Frame",content,key.."Page",82,70,430,382)
-    listen(button,"MouseEnter",function()
-        tip.Visible=true
-        if view.active~=i then button.BackgroundColor3=surface end
-    end)
-    listen(button,"MouseLeave",function()
-        tip.Visible=false
-        if view.active~=i then button.BackgroundColor3=rgb(5,5,6) end
-    end)
-    listen(button,"Activated",function() tip.Visible=false selectPage(i) end)
+    local key=i==3 and "Visual" or title
+    local b=element("TextButton",content,key.."Tab",0,0,220,44,nil)
+    b.Text,b.TextSize,b.Font=title,17,Enum.Font.BuilderSansMedium
+    tabs[i]=b
+    pages[i]=element("Frame",content,key.."Page",16,68,430,382)
+    listen(b,"Activated",function() selectPage(i) end)
+end
+for n,id in ipairs(view.order) do
+    local b=element("TextButton",sidebar,"Group"..titles[id],180+(n-1)*99,15,48,48,rgb(32,32,37),9)
+    view.groups[id]=b
+    navIcons[id]=navIcon(b,id,nil,true)
+    local tip=element("TextLabel",b,"Tooltip",-51,53,150,27,rgb(29,29,34),6)
+    tip.Text,tip.TextSize,tip.Visible=titles[id].."  /  "..titles[view.pairs[id]],12,false
+    listen(b,"MouseEnter",function() tip.Visible=true end)
+    listen(b,"MouseLeave",function() tip.Visible=false end)
+    listen(b,"Activated",function() tip.Visible=false selectPage(id) end)
 end
 local function switchRail()
     compact=not compact
@@ -452,17 +467,23 @@ local stylePage, settings = pages[4], pages[7]
 unload.Parent = settings
 unload.Position = UDim2.fromOffset(0,329)
 local function group(parent,key,y,h)
-    local card = element("Frame",parent,key,0,y,430,h,surface,8)
+    local card = element("Frame",parent,key,0,y,430,h,surface,11)
     edge(card)
     return card
 end
 local function section(parent, text, y)
-    local item = caption(parent,text,2,y,425,20,11)
-    local start = 18 + #text*7
-    rule(parent,start,y+10,428-start)
-    item.TextColor3 = rgb(183,183,189)
+    local name=text:lower():gsub("%a+",function(word) return word:sub(1,1):upper()..word:sub(2) end)
+    local item=caption(parent,name,0,y,430,18,13)
+    item.TextXAlignment=Enum.TextXAlignment.Center
+    item.TextColor3=ink
+    element("Frame",parent,"SectionLine",194,y+19,42,2,rgb(121,86,217),1)
 end
-selectPage(1)
+function view.note(parent,y,text)
+    local bar=element("Frame",parent,"Note",0,y,430,40,rgb(10,10,12),8)
+    element("Frame",bar,"Dot",14,17,6,6,mint,3)
+    return label(bar,text,30,0,389,40,13,muted)
+end
+selectPage(3)
 do
     local terms = {"aim assist smoothing distance team check chance aim fov radius",
         "target body head chest pelvis arm leg auto",
@@ -513,7 +534,7 @@ do
             b.Visible=idx~=nil
             if idx then
                 b.Text="    "..titles[idx]
-                b.BackgroundColor3=row==1 and rgb(34,23,20) or rgb(25,28,30)
+                b.BackgroundColor3=row==1 and rgb(32,29,53) or rgb(25,28,30)
                 b.TextColor3=row==1 and mint or ink
             end
         end
@@ -532,36 +553,39 @@ do
     local name = LocalPlayer.DisplayName or LocalPlayer.Name
     local handle = "@"..LocalPlayer.Name
     local function avatar(parent,kind,x,y,w,h)
-        local image = element("ImageLabel",parent,kind,x,y,w,h,rgb(28,32,31),7)
+        local image = element("ImageLabel",parent,kind,x,y,w,h,rgb(28,28,32),kind=="AvatarHeadShot" and 24 or 7)
         image.Image = "rbxthumb://type="..kind.."&id="..LocalPlayer.UserId.."&w=420&h=420"
         image.ScaleType = Enum.ScaleType.Fit
         return image
     end
-    avatar(sidebar,"AvatarHeadShot",17,482,30,30)
+    avatar(view.profile,"AvatarHeadShot",0,7,46,46)
+    caption(view.profile,name,57,8,144,24,16)
+    label(view.profile,handle,57,31,144,19,12,muted).TextTruncate=Enum.TextTruncate.AtEnd
     local home = pages[6]
-    local card=group(home,"MyPlayer",0,180)
+    section(home,"MY PLAYER",0)
+    local card=group(home,"MyPlayer",26,154)
     -- A layered monochrome backdrop for the local avatar, independent of any external art.
-    local art=element("Frame",card,"Portrait",268,10,152,160,rgb(8,8,9),12)
+    local art=element("Frame",card,"Portrait",268,10,152,134,rgb(8,8,9),12)
     for n=0,4 do
-        local size=148-n*24
-        local arc=element("Frame",art,"Halo",76-size/2,80-size/2,size,size,nil,size/2)
+        local size=128-n*22
+        local arc=element("Frame",art,"Halo",76-size/2,67-size/2,size,size,nil,size/2)
         local ring=Instance.new("UIStroke")
         ring.Color,ring.Thickness,ring.Transparency,ring.Parent=muted,1,0.86-0.04*n,arc
     end
-    local portrait=avatar(art,"Avatar",0,0,152,160)
+    local portrait=avatar(art,"Avatar",0,0,152,134)
     portrait.BackgroundTransparency=1
-    caption(card,name,17,13,240,29,21)
-    label(card,handle,18,43,232,18,13,muted).TextTruncate=Enum.TextTruncate.AtEnd
-    rule(card,18,74,230)
+    caption(card,name,17,8,240,26,19)
+    label(card,handle,18,34,232,18,13,muted).TextTruncate=Enum.TextTruncate.AtEnd
+    rule(card,18,60,230)
     local function field(text,y,value)
         label(card,text,18,y,95,22,13,muted)
         local out=caption(card,value,109,y,139,22,13)
         out.TextXAlignment=Enum.TextXAlignment.Right
         return out
     end
-    field("User ID",82,tostring(LocalPlayer.UserId))
-    field("Account age",111,tostring(LocalPlayer.AccountAge).." days")
-    local speed=field("Walk speed",140,"—")
+    field("User ID",67,tostring(LocalPlayer.UserId))
+    field("Account age",94,tostring(LocalPlayer.AccountAge).." days")
+    local speed=field("Walk speed",121,"—")
     section(home,"LIVE SESSION",197)
     local session=group(home,"SessionOverview",222,94)
     local values,graphs,history={},{},{{},{}}
@@ -616,6 +640,7 @@ do
         values[1].Text,values[2].Text = fps,latency
         values[3].Text = string.format("%dm %02ds",math.floor(seconds/60),math.floor(seconds%60))
         values[4].Text = #Players:GetPlayers().."/"..Players.MaxPlayers
+        if view.population then view.population(#Players:GetPlayers(),Players.MaxPlayers) end
         local rig = LocalPlayer.Character
         local human = rig and rig:FindFirstChildOfClass("Humanoid")
         speed.Text = human and human.WalkSpeed and string.format("%.1f studs/s",human.WalkSpeed) or "—"
@@ -626,8 +651,14 @@ local modeButtons = {}
 local setMode
 do
     section(targetPage,"AIM POINT",0)
-    local diagram = element("Frame",targetPage,"Rig",0,30,181,269,surface,12)
+    local diagram = element("Frame",targetPage,"Rig",0,26,181,273,rgb(10,10,12),11)
     edge(diagram)
+    for n=1,8 do
+        element("Frame",diagram,"Grid",n*20,9,1,255,rgb(21,21,24))
+    end
+    for n=1,13 do
+        element("Frame",diagram,"Grid",9,n*20,163,1,rgb(21,21,24))
+    end
     local pieces = {}
     local function selectPoint(i)
         setMode(i)
@@ -640,18 +671,19 @@ do
         pieces[i]=part
         listen(part,"Activated",function() selectPoint(i) end)
     end
-    local choices = element("Frame",targetPage,"PointList",193,30,237,269,surface,12)
+    local choices = element("Frame",targetPage,"PointList",193,26,237,273,surface,11)
     edge(choices)
     for i,option in ipairs(modes) do
-        local b=element("TextButton",choices,"Point"..i,5,6+(i-1)*32,227,31,surface,7)
+        local b=element("TextButton",choices,"Point"..i,7,8+(i-1)*32,223,31,surface,7)
         b.TextXAlignment=Enum.TextXAlignment.Left
         b.Text="    "..option[1]
         local dot=element("Frame",b,"Selected",203,12,7,7,mint,4)
         modeButtons[i]={button=b,dot=dot}
         listen(b,"Activated",function() selectPoint(i) end)
     end
-    local chosen=caption(targetPage,"Auto",2,314,425,24,15)
-    local hint=label(targetPage,"",2,338,426,40,13,muted)
+    local selection=group(targetPage,"SelectedPart",311,67)
+    local chosen=caption(selection,"Auto",16,8,395,24,15)
+    local hint=label(selection,"",16,32,398,24,13,muted)
     hint.TextWrapped=true
     setMode=function(index)
         mode=index
@@ -659,13 +691,13 @@ do
         disarm()
         for i,entry in ipairs(modeButtons) do
             local selected=i==index
-            entry.button.BackgroundColor3=selected and rgb(34,23,20) or surface
+            entry.button.BackgroundColor3=selected and rgb(32,29,53) or surface
             entry.button.BackgroundTransparency=selected and 0 or 0.8
             entry.button.TextColor3=selected and mint or ink
             entry.dot.Visible=selected
-            if pieces[i] then pieces[i].BackgroundColor3=selected and mint or index==1 and rgb(75,72,72) or rgb(50,50,55) end
+            if pieces[i] then pieces[i].BackgroundColor3=selected and mint or index==1 and rgb(95,95,103) or rgb(50,50,55) end
         end
-        hint.Text=index==1 and "Auto checks the head and torso, including at close range."
+        hint.Text=index==1 and "Auto checks the head and torso at any range."
             or "If this part is missing, aim falls back to Auto."
     end
     setMode(1)
@@ -751,31 +783,38 @@ local function layout()
     placeKeys()
     local barBottom=37
     local single=compact or size.X<730
-    local menuWidth=single and 530 or 976
+    local menuWidth=single and 462 or 976
     local offset=single and 446 or 0
-    menu.Size=UDim2.fromOffset(menuWidth,522)
-    content.Size=menu.Size
-    header.Size=UDim2.fromOffset(single and 192 or 640,56)
-    subtitle.Size=UDim2.fromOffset(195,18)
-    subtitle.TextTruncate=Enum.TextTruncate.AtEnd
-    detail.TextTruncate=Enum.TextTruncate.AtEnd
-    search.Position=UDim2.fromOffset(738-offset,13)
-    close.Position=UDim2.fromOffset(924-offset,13)
-    view.results.Position=UDim2.fromOffset(681-offset,51)
-    summary.Position=UDim2.fromOffset(765-offset,489)
+    menu.Size=UDim2.fromOffset(menuWidth,622)
+    content.Position=UDim2.fromOffset(single and 0 or 34,120)
+    content.Size=UDim2.fromOffset(908-offset,502)
+    sidebar.Size=UDim2.fromOffset(menuWidth,78)
+    view.profile.Visible=not single
+    strip.Size=UDim2.fromOffset(892-offset,50)
+    header.Size=UDim2.fromOffset(single and 116 or 180,78)
+    heading.Position=UDim2.fromOffset(single and 12 or 24,11)
+    subtitle.Position=UDim2.fromOffset(single and 12 or 24,41)
+    for n,id in ipairs(view.order) do
+        view.groups[id].Position=UDim2.fromOffset(single and 119+(n-1)*56 or 180+(n-1)*99,15)
+    end
+    plaque.Position=UDim2.fromOffset(single and 403 or 675,15)
+    search.Position=UDim2.fromOffset(690-offset,15)
+    close.Position=UDim2.fromOffset(854-offset,15)
+    view.results.Position=UDim2.fromOffset(616-offset,54)
+    summary.Position=UDim2.fromOffset(699-offset,470)
     footer.Size=UDim2.fromOffset(876-offset,1)
     if view.single~=single then
         view.single=single
         selectPage(view.active)
     end
-    local factor=math.clamp(math.min((size.X-12)/menuWidth,(size.Y-barBottom-6)/522),0.1,0.84)
+    local factor=math.clamp(math.min((size.X-12)/menuWidth,(size.Y-barBottom-6)/622),0.1,0.95)
     if not view.moved then
         left=(size.X-menuWidth*factor)/2
-        top=(size.Y-522*factor)/2
+        top=(size.Y-622*factor)/2
     end
     scale.Scale = factor
     left = math.clamp(left, 0, math.max(0, size.X-menuWidth*factor))
-    top = math.clamp(top, barBottom, math.max(barBottom, size.Y-522*factor))
+    top = math.clamp(top, barBottom, math.max(barBottom, size.Y-622*factor))
     menu.Position = UDim2.fromOffset(left, top)
 end
 applyLayout=layout
@@ -823,27 +862,25 @@ listen(UserInputService, "InputEnded", function(input)
 end)
 
 local refreshers = {}
-local function toggle(page,y,text,key,name,x,change)
+local function toggle(page,y,text,key,name,x,change,rowHeight)
     local half=x~=nil
     local width=half and 210 or 430
-    local row=element("TextButton",page,name,x or 0,y,width,48,nil,9)
-    local title=label(row,text,15,0,width-68,48,14,ink)
+    local h=rowHeight or 48
+    local row=element("TextButton",page,name,x or 0,y,width,h,nil,7)
+    local title=label(row,text,21,0,width-68,h,14,ink)
     title.Font=Enum.Font.BuilderSansMedium
-    local track=element("Frame",row,"Switch",width-45,16,30,16,dim,5)
-    local knob=element("Frame",track,"Knob",3,3,10,10,ink,3)
-    local last,anim
+    local glow=element("Frame",row,"Glow",width-43,h/2-13,26,26,rgb(91,86,245),7)
+    glow.BackgroundTransparency=0.86
+    local track=element("Frame",row,"Checkbox",width-39,h/2-9,18,18,rgb(35,35,40),4)
+    local tick=element("TextLabel",track,"Tick",0,-1,18,19)
+    tick.Text,tick.Font,tick.TextSize="✓",Enum.Font.BuilderSansBold,15
+    tick.TextColor3=ink
     local function paint()
         local on=Config[key]
-        local pos=UDim2.fromOffset(on and 17 or 3,3)
-        track.BackgroundColor3=on and rgb(70,39,30) or rgb(38,38,42)
-        knob.BackgroundColor3=on and mint or rgb(135,135,142)
+        glow.Visible=on
+        tick.Visible=on
+        track.BackgroundColor3=on and rgb(97,103,241) or rgb(36,36,42)
         title.TextColor3=on and ink or muted
-        if last~=nil and last~=on and tweens then
-            if anim then anim:Cancel() end
-            anim=tweens:Create(knob,TweenInfo.new(0.13,Enum.EasingStyle.Quad),{Position=pos})
-            anim:Play()
-        else knob.Position=pos end
-        last=on
     end
     row.BackgroundColor3=ink
     listen(row,"MouseEnter",function() row.BackgroundTransparency=0.955 end)
@@ -861,13 +898,19 @@ end
 local function slider(y, text, key, low, high, precision, format, parent, changed)
     local row = element("Frame", parent or aimPage, key .. "Container", 0, y, 430, 58, nil, 9)
     label(row, text, 16, 4, 240, 24, 14, ink).Font = Enum.Font.BuilderSansMedium
-    local value = caption(row, "", 265, 4, 148, 24, 13)
+    local width=key=="CameraFov" and 114 or 86
+    local value=caption(row,"",414-width,5,width,23,13)
+    value.BackgroundTransparency=1
+    value.BackgroundColor3=rgb(32,29,53)
+    local corner=Instance.new("UICorner")
+    corner.CornerRadius=UDim.new(0,6)
+    corner.Parent=value
     value.TextColor3=mint
     value.TextXAlignment = Enum.TextXAlignment.Right
-    local track = element("Frame", row, "Track", 20, 39, 390, 2, dim, 1)
-    local fill = element("Frame", track, "Fill", 0, 0, 0, 2, mint, 1)
-    local knob = element("Frame", fill, "Knob", 0, 0, 8, 8, mint, 2)
-    knob.Position = UDim2.new(1, -4, 0, -3)
+    local track = element("Frame", row, "Track", 20, 40, 390, 4, rgb(46,46,51), 2)
+    local fill = element("Frame", track, "Fill", 0, 0, 0, 4, rgb(99,87,198), 2)
+    local knob = element("Frame", fill, "Knob", 0, 0, 12, 12, mint, 6)
+    knob.Position = UDim2.new(1, -6, 0, -4)
     local function paint()
         fill.Size = UDim2.fromScale((Config[key]-low)/(high-low), 1)
         value.Text = key == "CameraFov" and Config[key] == 0 and "Game default" or string.format(format, Config[key])
@@ -918,37 +961,39 @@ do
         atmosphere.Density=original.Density+(0.39-original.Density)*t
         atmosphere.Haze=original.Haze+(2.1-original.Haze)*t
     end
-    local controls=group(page,"SkyControls",0,108)
+    section(page,"ATMOSPHERE",0)
+    local controls=group(page,"SkyControls",26,108)
     toggle(controls,0,"Sky tint","SkyTint","EnableSky",nil,tint)
     rule(controls,16,48,398)
     slider(50,"Intensity","SkyStrength",0,100,1,"%.0f%%",controls,tint)
-    section(page,"SKY PRESETS",122)
+    section(page,"SKY PRESETS",147)
     local colours={{"Glacier","72BCFF"},{"Lagoon","43E3CB"},{"Dusk","9980FF"},
         {"Rose","FF8DC6"},{"Sunset","FF985F"},{"Midnight","33478D"}}
-    local chips={}
-    section(page,"CUSTOM COLOUR",251)
-    local box=element("TextBox",page,"SkyHex",0,278,206,43,surface,9)
+    local chips,checks={},{}
+    section(page,"CUSTOM COLOUR",274)
+    local box=element("TextBox",page,"SkyHex",0,300,206,43,surface,9)
     box.Font,box.TextSize=Enum.Font.BuilderSansMedium,15
     box.ClearTextOnFocus=false
     box.TextColor3,box.PlaceholderText=ink,"#RRGGBB"
     edge(box)
     local preview=element("Frame",box,"SkyPreview",13,12,19,19,ink,6)
-    local apply=element("TextButton",page,"SkyApply",216,278,102,43,mint,9)
+    local apply=element("TextButton",page,"SkyApply",216,300,102,43,mint,9)
     apply.Text,apply.TextColor3="Apply",panel
-    local reset=element("TextButton",page,"SkyReset",328,278,102,43,surface,9)
+    local reset=element("TextButton",page,"SkyReset",328,300,102,43,surface,9)
     reset.Text="Reset"
-    local hint=label(page,"",1,331,429,24,13,muted)
+    local hint=label(page,"",1,352,429,24,13,muted)
     local function paint()
         box.Text="#"..pref.sky
         preview.BackgroundColor3=Color3.fromHex(pref.sky)
         for i,b in ipairs(chips) do
             local active=pref.sky==colours[i][2]
-            b.Text="      "..colours[i][1]..(active and "  ✓" or "")
+            b.Text="      "..colours[i][1]
+            checks[i].Visible=active
             b.TextColor3=active and mint or ink
-            b.BackgroundColor3=active and rgb(34,23,20) or surface
+            b.BackgroundColor3=active and rgb(32,29,53) or surface
         end
         hint.TextColor3=muted
-        hint.Text="Choose a preset or enter a hex colour. Reset restores the game sky."
+        hint.Text="Reset restores the original sky."
     end
     local function choose(hex)
         pref.sky=hex
@@ -962,8 +1007,9 @@ do
     end
     for i,pair in ipairs(colours) do
         local b=element("TextButton",page,"Sky"..pair[1],((i-1)%3)*146,
-            148+math.floor((i-1)/3)*47,138,40,surface,9)
+            173+math.floor((i-1)/3)*47,138,40,surface,9)
         b.TextSize=13
+        checks[i]=element("Frame",b,"Check",122,17,6,6,mint,3)
         element("Frame",b,"Sample",11,11,18,18,Color3.fromHex(pair[2]),6)
         b.TextXAlignment=Enum.TextXAlignment.Center
         chips[i]=b
@@ -987,13 +1033,26 @@ do
     local page=pages[10]
     local service=game:GetService("TeleportService")
     local http=game:GetService("HttpService")
-    local card=group(page,"ServerActions",0,218)
-    local title=caption(card,"Server",0,7,430,33,16)
-    title.TextXAlignment=Enum.TextXAlignment.Center
-    local status=label(page,"",3,230,424,45,13,muted)
+    section(page,"CONNECTION",0)
+    local card=group(page,"ServerActions",26,154)
+    caption(card,"Current server",16,11,220,25,16)
+    local count=caption(card,"",238,11,176,25,14)
+    count.TextXAlignment=Enum.TextXAlignment.Right
+    count.TextColor3=mint
+    local rail=element("Frame",card,"Capacity",16,47,398,6,dim,3)
+    local fill=element("Frame",rail,"Occupancy",0,0,0,6,mint,3)
+    view.population=function(n,limit)
+        count.Text=n.." / "..limit.." players"
+        fill.Size=UDim2.fromScale(math.clamp(n/math.max(1,limit),0,1),1)
+    end
+    view.population(#Players:GetPlayers(),Players.MaxPlayers)
+    rule(card,16,68,398)
+    label(card,"Place ID",16,76,117,24,13,muted)
+    caption(card,tostring(game.PlaceId or "—"),134,76,280,24,13).TextXAlignment=Enum.TextXAlignment.Right
+    local status=label(card,"",16,105,398,39,13,muted)
     status.Name="ServerStatus"
     status.TextWrapped=true
-    status.TextXAlignment=Enum.TextXAlignment.Center
+    section(page,"SERVER ACTIONS",197)
     local buttons,active,serial={},nil,0
     local function show(text,failed)
         status.TextColor3=failed and rgb(255,151,141) or muted
@@ -1063,17 +1122,22 @@ do
         end)
     end
     for i,name in ipairs({"Rejoin","Server Hop","Low Server Hop"}) do
-        local button=element("TextButton",card,name:gsub(" ",""),15,45+(i-1)*54,400,44,rgb(23,23,25),8)
-        button.Text=name
+        local button=element("TextButton",page,name:gsub(" ",""),0,222+(i-1)*54,430,47,surface,9)
+        button.Text="    "..name
+        button.Font=Enum.Font.BuilderSansBold
+        button.TextXAlignment=Enum.TextXAlignment.Left
+        label(button,({"Same session","Random server","Fewest players"})[i],172,0,208,47,13,muted).TextXAlignment=Enum.TextXAlignment.Right
+        caption(button,"›",402,0,23,47,19).TextColor3=mint
         buttons[i]=button
         listen(button,"Activated",function() join(i) end)
     end
-    show("Low Server Hop picks the quietest available server in the results.")
+    show("Choose a destination below to switch sessions.")
 end
 
 -- Shared panels keep related controls together without a border on each row.
-section(aimPage,"ASSIST",0)
+section(aimPage,"CONTROLS",0)
 local assist=group(aimPage,"AssistOptions",26,48)
+element("Frame",assist,"Divider",215,11,1,26,dim)
 toggle(assist,0,"Aim assist","AimEnabled","TglAim",0)
 toggle(assist,0,"Team check","TeamCheck","TglTeam",220)
 section(aimPage,"TRACKING",94)
@@ -1081,30 +1145,24 @@ local tracking=group(aimPage,"Tracking",121,257)
 for i=1,3 do rule(tracking,16,i*64,398) end
 slider(4,"Smoothing","Smoothing",50,400,1,"%.0f ms",tracking)
 slider(68,"Maximum distance","MaxDistance",50,500,1,"%.0f studs",tracking)
-slider(132,"Aim circle radius","FovRadius",30,400,1,"%.0f px",tracking)
-slider(196,"Assist chance per press","HitChance",0,100,1,"%.0f%%",tracking)
+slider(132,"FOV radius","FovRadius",30,400,1,"%.0f px",tracking)
+slider(196,"Assist chance","HitChance",0,100,1,"%.0f%%",tracking)
 
-section(visualPage,"VISIBILITY",0)
-local vis=group(visualPage,"Visibility",26,99)
-rule(vis,16,49,398)
-toggle(vis,0,"Player and bot overlays","EspEnabled","TglEsp")
-toggle(vis,50,"Line of sight check","VisibleOnly","TglVisible")
-section(visualPage,"OVERLAYS",143)
-local layers=group(visualPage,"Layers",170,151)
-rule(layers,16,49,398)
-rule(layers,16,100,398)
-toggle(layers,0,"Boxes","ShowBoxESP","TglBox",0)
-toggle(layers,0,"3D boxes","Box3D","Tgl3D",220)
-toggle(layers,51,"Names","ShowName","TglName",0)
-toggle(layers,51,"Health + armour","ShowHealthBar","TglHealth",220)
-toggle(layers,102,"Skeletons","Skeleton","TglSkeleton",0)
-toggle(layers,102,"FOV circle","ShowFov","TglFov",220)
-label(visualPage,"The visibility check applies to aim and overlays.",3,336,425,30,13,muted)
-section(stylePage,"GLOW",0)
-local glowPanel=group(stylePage,"GlowOptions",26,149)
-toggle(glowPanel,0,"Character glow","Glow","TglGlow")
-rule(glowPanel,16,48,398)
-section(stylePage,"LINE STYLE",195)
+local vis=group(visualPage,"Visibility",0,166)
+section(vis,"VISIBILITY",9)
+toggle(vis,37,"Show overlays","EspEnabled","TglEsp",nil,nil,40)
+toggle(vis,77,"Line of sight check","VisibleOnly","TglVisible",nil,nil,40)
+toggle(vis,117,"FOV circle","ShowFov","TglFov",nil,nil,40)
+local layers=group(visualPage,"Layers",180,202)
+section(layers,"OVERLAYS",9)
+toggle(layers,35,"Boxes","ShowBoxESP","TglBox",nil,nil,32)
+toggle(layers,67,"3D boxes","Box3D","Tgl3D",nil,nil,32)
+toggle(layers,99,"Names","ShowName","TglName",nil,nil,32)
+toggle(layers,131,"Health and armour","ShowHealthBar","TglHealth",nil,nil,32)
+toggle(layers,163,"Skeletons","Skeleton","TglSkeleton",nil,nil,32)
+local glowPanel=group(stylePage,"GlowOptions",0,166)
+section(glowPanel,"GLOW",9)
+toggle(glowPanel,37,"Character glow","Glow","TglGlow",nil,nil,40)
 
 section(settings,"DISPLAY",0)
 local display=group(settings,"Display",25,154)
@@ -1118,23 +1176,24 @@ mark.Visible=Config.Watermark
 toggle(display,0,"Keybinds","KeyList","TglKeys",220,function()
     LocalPlayer:SetAttribute("GW_ShowKeys",Config.KeyList)
 end)
+element("Frame",display,"Divider",215,12,1,24,dim)
 rule(display,16,48,398)
 toggle(display,48,"Notifications","Notifications","TglNotifications",nil,function()
     LocalPlayer:SetAttribute("TsHubNotify",Config.Notifications)
 end)
 rule(display,16,96,398)
 slider(98,"Camera FOV","CameraFov",0,120,1,"%.0f°",display)
-caption(settings,"SHORTCUTS",2,193,95,20,11)
-rule(settings,99,203,112)
-pref.status=label(settings,"Autosave",217,191,212,22,12,muted)
+section(settings,"SHORTCUTS",193)
+pref.status=label(settings,"Autosave",277,191,152,22,12,muted)
 pref.status.TextXAlignment=Enum.TextXAlignment.Right
 local guide=group(settings,"Shortcuts",218,90)
+element("Frame",guide,"Divider",215,10,1,70,dim)
 for i,pair in ipairs({{pref.title(),"Menu"},{"F4","Keybinds"},{"RMB","Hold aim"},{"F6","Overlays"},{"F7","Glow"},{"F8","Skeletons"}}) do
-    local x,y=12+((i-1)%2)*214,7+math.floor((i-1)/2)*27
+    local x,y=12+((i-1)%2)*215,7+math.floor((i-1)/2)*27
     if i==1 then
-        pref.button=element("TextButton",guide,"MenuKey",x,y-2,113,25,mint,6)
-        pref.button.TextColor3,pref.button.TextSize=panel,12
-        label(guide,"Menu key",x+121,y,80,21,13,ink)
+        pref.button=element("TextButton",guide,"MenuKey",x,y-2,94,25,rgb(32,29,53),6)
+        pref.button.TextColor3,pref.button.TextSize=mint,12
+        label(guide,"Menu key",x+105,y,84,21,13,ink)
         listen(pref.button,"Activated",function()
             pref.listening=not pref.listening
             pref.refresh()
@@ -1143,15 +1202,17 @@ for i,pair in ipairs({{pref.title(),"Menu"},{"F4","Keybinds"},{"RMB","Hold aim"}
             if prop=="Visible" and not pages[7].Visible then pref.listening=false pref.refresh() end
         end)
     else
-    local cap=element("TextLabel",guide,"Key",x,y,58,21,rgb(25,25,27),5)
+    local cap=element("TextLabel",guide,"Key",x,y,94,21,rgb(25,25,27),5)
     cap.Text,cap.TextSize=pair[1],11
-    label(guide,pair[2],x+69,y,120,21,13,ink)
+    label(guide,pair[2],x+105,y,88,21,13,ink)
     end
 end
-caption(settings,"End session",2,330,215,21,14)
-label(settings,"Closes the hub until you reload.",2,351,232,21,12,muted)
-unload.Size=UDim2.fromOffset(184,42)
-unload.Position=UDim2.fromOffset(246,332)
+local endCard=group(settings,"EndSession",322,56)
+caption(endCard,"End session",14,6,215,21,14)
+label(endCard,"Unload until the next launch.",14,27,220,21,12,muted)
+unload.Parent=endCard
+unload.Size=UDim2.fromOffset(184,36)
+unload.Position=UDim2.fromOffset(236,10)
 unload.TextSize=13
 
 local updateKeys
@@ -1238,8 +1299,9 @@ local palette = {
     {"Purple", rgb(180,95,255)}, {"Pink", rgb(255,95,184)}, {"White", rgb(255,255,255)}
 }
 local selected = 1
-local colorRow=element("Frame",glowPanel,"GlowColours",14,54,402,37,nil)
-local colorText=label(colorRow,"",45,0,312,37,14,ink)
+local colorRow=element("Frame",glowPanel,"GlowColours",14,77,402,37,nil)
+label(colorRow,"Glow colour",7,0,130,37,14,ink)
+local colorText=caption(colorRow,"",231,0,130,37,14)
 colorText.TextXAlignment=Enum.TextXAlignment.Center
 local dots={}
 local function chooseColor(delta)
@@ -1248,25 +1310,27 @@ local function chooseColor(delta)
     colorText.TextColor3=palette[selected][2]
     for i,b in ipairs(dots) do b.Text=i==selected and "✓" or "" end
 end
-local prev=element("TextButton",colorRow,"PrevColour",0,3,34,31,panel,7)
-local nextColor=element("TextButton",colorRow,"NextColour",368,3,34,31,panel,7)
+local prev=element("TextButton",colorRow,"PrevColour",190,3,34,31,rgb(25,25,29),7)
+local nextColor=element("TextButton",colorRow,"NextColour",368,3,34,31,rgb(25,25,29),7)
 prev.Text,nextColor.Text="‹","›"
 prev.TextSize,nextColor.TextSize=22,22
 listen(prev,"Activated",function() chooseColor(-1) end)
 listen(nextColor,"Activated",function() chooseColor(1) end)
 for i,entry in ipairs(palette) do
-    local b=element("TextButton",glowPanel,"Tint"..i,18+(i-1)*45,99,32,32,entry[2],16)
-    b.TextColor3=panel
+    local b=element("TextButton",glowPanel,"Tint"..i,21+(i-1)*45,122,28,28,entry[2],6)
+    b.TextColor3=(i==6 or i==7) and ink or panel
+    b.Font=Enum.Font.BuilderSansBold
     dots[i]=b
     listen(b,"Activated",function() chooseColor(i-selected) end)
 end
 chooseColor(0)
-local linePanel=group(stylePage,"Lines",222,154)
-rule(linePanel,16,51,398)
-rule(linePanel,16,102,398)
-toggle(linePanel,1,"Match box colour","MatchBox","TglMatch")
-toggle(linePanel,52,"Match skeleton colour","MatchSkeleton","TglBones")
-toggle(linePanel,103,"Compact boxes","Compact","TglCompact")
+local linePanel=group(stylePage,"Lines",180,202)
+section(linePanel,"LINE STYLE",9)
+toggle(linePanel,35,"Match box colour","MatchBox","TglMatch",nil,nil,40)
+toggle(linePanel,75,"Match skeleton colour","MatchSkeleton","TglBones",nil,nil,40)
+toggle(linePanel,115,"Compact boxes","Compact","TglCompact",nil,nil,40)
+rule(linePanel,21,158,388)
+label(linePanel,"Matched lines use the selected glow colour.",21,163,390,31,12,muted)
 
 -- Configs are plain data. Codes accept only a version and bounded integers.
 local configRevision = 0
@@ -1327,15 +1391,20 @@ do
     end
     local function field(name,placeholder,y,w)
         local box = element("TextBox",page,name,0,y,w,40,surface,9)
+        box.ClipsDescendants=true
         box.Text, box.PlaceholderText = "",placeholder
         box.TextColor3,box.PlaceholderColor3 = ink,muted
         box.ClearTextOnFocus,box.MultiLine = false,false
         box.Font,box.TextSize = Enum.Font.BuilderSansMedium,14
-        box.BackgroundColor3=rgb(4,4,5)
+        box.BackgroundColor3=rgb(10,10,12)
+        box.TextXAlignment=Enum.TextXAlignment.Left
+        local pad=Instance.new("UIPadding")
+        pad.PaddingLeft,pad.PaddingRight=UDim.new(0,12),UDim.new(0,12)
+        pad.Parent=box
         edge(box)
         return box
     end
-    local feedback = label(page,"Save a slot to restore it on reload.",1,342,429,35,13,muted)
+    local feedback=view.note(page,338,"Save a slot to restore it on reload.")
     local function report(text,failed)
         feedback.TextWrapped=true
         feedback.Text,feedback.TextColor3 = text,failed and danger or mint
@@ -1349,7 +1418,7 @@ do
             report("Loaded "..preset[1])
         end)
     end
-    rule(page,0,77,430)
+
     section(page,"SAVED CONFIGS",86)
     local slots,buttons,index = {},{},1
     local name = field("SlotName","Config name",158,210)
@@ -1370,7 +1439,7 @@ do
         for i,b in ipairs(buttons) do
             b.Text = slots[i] and slots[i].name or "Slot "..i
             b.TextTruncate = Enum.TextTruncate.AtEnd
-            b.BackgroundColor3 = i == n and rgb(34,23,20) or surface
+            b.BackgroundColor3 = i == n and rgb(32,29,53) or surface
             b.TextColor3 = i == n and mint or muted
         end
     end
@@ -1467,7 +1536,7 @@ do
         LocalPlayer:SetAttribute(prefix.."Last",index)
         report("Loaded slot "..index)
     end)
-    rule(page,0,212,430)
+
     section(page,"CONFIG CODE",220)
     local code = field("ConfigCode","Paste a config code or choose Export",244,430)
     local export = action("Export","Export current",0,294,211)
@@ -1705,38 +1774,43 @@ end
 local updateFriends
 do
     local page = pages[8]
-    local filter = element("TextBox",page,"FriendSearch",0,0,270,38,surface,9)
+    section(page,"ROSTER",0)
+    local filter = element("TextBox",page,"FriendSearch",0,26,270,38,surface,9)
     filter.Font,filter.TextSize = Enum.Font.BuilderSansMedium,14
     filter.Text,filter.PlaceholderText = "","Find a player or bot"
     filter.TextColor3,filter.PlaceholderColor3 = ink,muted
     filter.ClearTextOnFocus=false
+    filter.TextXAlignment=Enum.TextXAlignment.Left
+    local pad=Instance.new("UIPadding")
+    pad.PaddingLeft=UDim.new(0,14)
+    pad.Parent=filter
     edge(filter)
-    local only = element("TextButton",page,"FriendsOnly",280,0,150,38,surface,9)
-    local roster=group(page,"Roster",51,264)
+    local only = element("TextButton",page,"FriendsOnly",280,26,150,38,surface,9)
+    local roster=group(page,"Roster",76,237)
     local rows,ids = {},setmetatable({},{__mode="k"})
     local serial,first,elapsed = 0,1,0
     local onlyMarked=false
-    local empty = label(page,"No matching characters",0,142,430,50,15,muted)
+    local empty = label(page,"No matching characters",0,170,430,50,15,muted)
     empty.TextXAlignment = Enum.TextXAlignment.Center
     local prev = element("TextButton",page,"FriendPrevious",0,326,70,32,surface,8)
     local nextPage = element("TextButton",page,"FriendNext",360,326,70,32,surface,8)
     prev.Text, nextPage.Text = "Back","Next"
     local counter = label(page,"",76,326,278,32,13,muted)
     counter.TextXAlignment = Enum.TextXAlignment.Center
-    label(page,"Aim skips friends. Bot choices last until that bot despawns.",1,362,430,20,12,muted)
+    label(page,"Bot exclusions expire when the bot despawns.",0,362,430,20,12,muted).TextXAlignment=Enum.TextXAlignment.Center
     local function identity(obj)
         if not ids[obj] then serial=serial+1 ids[obj]=serial end
         return ids[obj]
     end
     for i=1,5 do
-        local row = element("Frame",roster,"FriendRow"..i,0,2+(i-1)*52,430,51,nil)
+        local row = element("Frame",roster,"FriendRow"..i,0,1+(i-1)*47,430,47,nil)
         if i>1 then rule(row,14,0,402) end
-        local avatarChip=element("TextLabel",row,"Initial",13,10,32,32,rgb(30,30,33),16)
+        local avatarChip=element("TextLabel",row,"Initial",13,8,32,32,rgb(30,30,33),16)
         avatarChip.TextColor3=mint
-        local title = caption(row,"",56,5,245,22,15)
-        local detail = label(row,"",56,26,245,19,12,muted)
+        local title = caption(row,"",56,3,245,22,14)
+        local detail = label(row,"",56,24,245,19,12,muted)
         detail.TextTruncate=Enum.TextTruncate.AtEnd
-        local button = element("TextButton",row,"FriendToggle"..i,310,8,109,33,panel,8)
+        local button = element("TextButton",row,"FriendToggle"..i,310,8,106,30,panel,8)
         local slot = {avatar=avatarChip,row=row,title=title,detail=detail,button=button}
         rows[i]=slot
         listen(button,"Activated",function()
@@ -1780,18 +1854,20 @@ do
         total=#entries
         first=math.clamp(first,1,1+5*math.floor(math.max(0,total-1)/5))
         empty.Visible=total==0
-        only.Text=onlyMarked and "✓  Friends only" or "All characters"
-        only.BackgroundColor3=onlyMarked and rgb(34,23,20) or surface
+        only.Text=onlyMarked and "✓  Friends only" or "Friends only"
+        only.TextColor3=onlyMarked and mint or muted
+        only.BackgroundColor3=onlyMarked and rgb(32,29,53) or surface
         for i,slot in ipairs(rows) do
             local e=entries[first+i-1]
             slot.entry=e
             slot.row.Visible=e~=nil
             if e then
                 slot.title.Text,slot.detail.Text=e.title,e.detail
-                slot.avatar.Text=e.player and "P" or "B"
+                slot.title.TextTruncate=Enum.TextTruncate.AtEnd
+                slot.avatar.Text=string.upper(e.title:match("^%w") or (e.player and "P" or "B"))
                 slot.button.Text=e.friend and "✓  Friend" or "+  Add"
-                slot.button.BackgroundColor3=e.friend and mint or rgb(33,35,42)
-                slot.button.TextColor3=e.friend and panel or ink
+                slot.button.BackgroundColor3=e.friend and rgb(32,29,53) or rgb(28,28,32)
+                slot.button.TextColor3=e.friend and mint or ink
             end
         end
         prev.Visible,nextPage.Visible=first>1,first+4<total
@@ -2374,7 +2450,7 @@ do
     element("Frame",badge,"Core",21,21,8,8,panel,1).Rotation=45
     center(card,brand,0,78,382,29,22,ink).Font=Enum.Font.BuilderSansBold
     center(card,"Enter your key to continue",0,108,382,19,13,muted)
-    local pill=element("Frame",card,"Status",139,135,104,22,rgb(34,23,20),11)
+    local pill=element("Frame",card,"Status",139,135,104,22,rgb(32,29,53),11)
     element("Frame",pill,"Dot",11,8,6,6,mint,3)
     center(pill,"Local access",19,0,79,22,11,mint)
     keyIcon(card,26,178)
@@ -2400,7 +2476,7 @@ do
         center(pair[1],pair[2],0,32,162,19,13,ink).Font=Enum.Font.BuilderSansBold
         center(pair[1],pair[3],0,51,162,16,11,muted)
     end
-    center(card,"Ts HUB   /   Local verification",0,417,382,22,11,muted)
+    center(card,"Tactix   /   Local verification",0,417,382,22,11,muted)
     help.Activated:Connect(function()
         hint.Text,hint.TextColor3="Enter the key exactly as given, then press Enter or Verify key.",ink
     end)
@@ -2437,4 +2513,4 @@ do
         if not done then done=true resizeConn:Disconnect() ScreenGui:Destroy() end
     end)
 end
--- END Ts HUB
+-- END Tactix
