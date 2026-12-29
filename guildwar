@@ -660,7 +660,7 @@ Config.MenuParticles=pref.particles~=false
 Config.ShowMusic=LocalPlayer:GetAttribute("TxSpotify")==true
 Config.ShowAimStatus=LocalPlayer:GetAttribute("TxAimStatus")~=false
 Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
-local menu = element("Frame", ScreenGui, "Menu", 14, 52, 976, 622, nil)
+local menu = element("Frame", ScreenGui, "Menu", 14, 52, 1084, 502, nil)
 local scale = Instance.new("UIScale")
 scale.Parent = menu
 local function edge(parent)
@@ -738,15 +738,15 @@ end
 local function rule(parent,x,y,w)
     element("Frame",parent,"Divider",x,y,w,1,dim)
 end
-local content=element("Frame",menu,"Content",34,120,908,502,pref.tone[8],10)
+local content=element("Frame",menu,"Content",0,0,908,502,pref.tone[8],10)
 edge(content)
-local sidebar=element("Frame",menu,"Workspace",0,0,976,78,rgb(10,10,12),12)
+local sidebar=element("Frame",menu,"Workspace",920,0,164,502,rgb(10,10,12),12)
 sidebar.ZIndex=3
 edge(sidebar)
 local applyLayout
-local header=element("Frame",sidebar,"Drag",0,0,180,78)
-local heading=caption(header,"Visuals",24,11,153,28,20)
-local subtitle=label(header,brand,24,41,148,20,13,mint)
+local header=element("Frame",sidebar,"Drag",0,0,164,74)
+local heading=caption(header,"Visuals",16,11,138,26,17)
+local subtitle=label(header,brand,16,37,132,20,12,mint)
 local strip=element("Frame",content,"Categories",8,7,892,50,surface,7)
 local search=element("TextBox",content,"Search",690,15,154,34,pref.tone[9],7)
 local lens=element("Frame",search,"Lens",13,11,11,11,nil,6)
@@ -883,7 +883,13 @@ local function navIcon(parent,index,shift,large)
     return function(color) for _,p in ipairs(parts) do p[1][p[2]]=color end end
 end
 local view={glassCards={},active=3,pairs={2,1,4,3,8,10,7,5,9,6},single=false,order={6,3,1,8,9,7},groups={}}
-view.profile=element("Frame",sidebar,"Profile",759,9,203,60)
+view.profile=element("Frame",sidebar,"Profile",10,435,145,60)
+view.railLabels={}
+view.grip=element("Frame",header,"Grip",24,28,24,3,mint,2)
+element("Frame",view.grip,"GripLine",0,7,24,3,mint,2)
+view.railLine=element("Frame",sidebar,"Rule",12,69,140,1,dim)
+view.profileLine=element("Frame",sidebar,"Rule",12,428,140,1,dim)
+view.indicator=element("Frame",sidebar,"ActivePage",0,0,3,26,mint,2)
 view.bar=element("Frame",content,"TabLine",16,54,100,3,pref.tone[3],2)
 view.bar.ZIndex=3
 view.activeBadge=caption(content,brand,364,467,180,26,13)
@@ -901,6 +907,11 @@ local function selectPage(index)
         if on then first=id end
         view.groups[id].BackgroundTransparency=on and 0 or 1
         navIcons[id](on and ink or rgb(156,156,165))
+    end
+    for n,id in ipairs(view.order) do
+        local on=id==first
+        if on then view.indicator.Position=UDim2.fromOffset(0,91+(n-1)*57) end
+        view.railLabels[id].TextColor3=on and ink or muted
     end
     heading.Text=titles[index]
     subtitle.Text=brand
@@ -936,12 +947,13 @@ for i,title in ipairs(titles) do
     listen(b,"Activated",function() selectPage(i) end)
 end
 for n,id in ipairs(view.order) do
-    local b=element("TextButton",sidebar,"Group"..titles[id],180+(n-1)*99,15,48,48,pref.tone[16],9)
+    local b=element("TextButton",sidebar,"Group"..titles[id],10,80+(n-1)*57,144,48,pref.tone[16],9)
     view.groups[id]=b
     navIcons[id]=navIcon(b,id,nil,true)
-    local tip=element("TextLabel",b,"Tooltip",-51,53,150,27,rgb(29,29,34),6)
+    view.railLabels[id]=caption(b,titles[id],51,0,90,48,14)
+    local tip=element("TextLabel",b,"Tooltip",-159,10,150,27,rgb(29,29,34),6)
     tip.Text,tip.TextSize,tip.Visible=id==view.pairs[id] and titles[id] or titles[id].."  /  "..titles[view.pairs[id]],12,false
-    listen(b,"MouseEnter",function() tip.Visible=true end)
+    listen(b,"MouseEnter",function() tip.Visible=view.railCompact end)
     listen(b,"MouseLeave",function() tip.Visible=false end)
     listen(b,"Activated",function() tip.Visible=false selectPage(id) end)
 end
@@ -1054,8 +1066,9 @@ do
         return image
     end
     avatar(view.profile,"AvatarHeadShot",0,7,46,46)
-    caption(view.profile,name,57,8,144,24,16)
-    label(view.profile,handle,57,31,144,19,12,muted).TextTruncate=Enum.TextTruncate.AtEnd
+    view.playerLabel=caption(view.profile,name,53,8,91,24,14)
+    view.playerHandle=label(view.profile,handle,53,31,91,19,12,muted)
+    view.playerHandle.TextTruncate=Enum.TextTruncate.AtEnd
     local home = pages[6]
     section(home,"MY PLAYER",0)
     local card=group(home,"MyPlayer",26,154)
@@ -1286,22 +1299,29 @@ local function layout()
     local single=size.X<730
     local wide=not single
     view.wide=wide
-    local narrow=size.X<685
+    local narrow=size.X<1040
     if narrow~=view.narrow then view.sideOpen=not narrow end
     view.narrow=narrow
-    local menuWidth=single and 462 or 976
     local offset=wide and 0 or 446
-    menu.Size=UDim2.fromOffset(menuWidth,622)
-    content.Position=UDim2.fromOffset(single and 0 or 34,120)
-    content.Size=UDim2.fromOffset(908-offset,502)
-    sidebar.Size=UDim2.fromOffset(menuWidth,78)
-    view.profile.Visible=not single
+    local contentWidth=908-offset
+    local compact=size.X<1100
+    local railWidth=compact and 72 or 164
+    local menuWidth=contentWidth+12+railWidth
+    view.railCompact=compact
+    content.Size=UDim2.fromOffset(contentWidth,502)
+    sidebar.Size=UDim2.fromOffset(railWidth,502)
     strip.Size=UDim2.fromOffset(892-offset,50)
-    header.Size=UDim2.fromOffset(single and 116 or 180,78)
-    heading.Position=UDim2.fromOffset(single and 12 or 24,11)
-    subtitle.Position=UDim2.fromOffset(single and 12 or 24,41)
+    header.Size=UDim2.fromOffset(railWidth,74)
+    heading.Visible,subtitle.Visible,view.grip.Visible=not compact,not compact,compact
+    view.profile.Position=UDim2.fromOffset(compact and 13 or 10,435)
+    view.profile.Size=UDim2.fromOffset(compact and 46 or 144,60)
+    view.playerLabel.Visible,view.playerHandle.Visible=not compact,not compact
+    view.railLine.Size=UDim2.fromOffset(railWidth-24,1)
+    view.profileLine.Size=view.railLine.Size
     for n,id in ipairs(view.order) do
-        view.groups[id].Position=UDim2.fromOffset(single and 119+(n-1)*56 or 180+(n-1)*99,15)
+        view.groups[id].Position=UDim2.fromOffset(compact and 12 or 10,80+(n-1)*57)
+        view.groups[id].Size=UDim2.fromOffset(compact and 48 or 144,48)
+        view.railLabels[id].Visible=not compact
     end
     search.Position=UDim2.fromOffset(690-offset,15)
     close.Position=UDim2.fromOffset(854-offset,15)
@@ -1324,19 +1344,23 @@ local function layout()
         viewHint.Visible=not (single and view.previewButton.Visible)
         view.activeBadge.Visible=wide and not view.previewButton.Visible
         view.previewButton.Position=UDim2.fromOffset(single and 130 or 388,465)
-        if view.side.Visible and not narrow then totalWidth=single and 718 or 1198 end
-        view.side.Position=UDim2.fromOffset(narrow and 111 or (single and 478 or 958),120)
+        if view.side.Visible and not narrow then totalWidth=menuWidth+252 end
+        view.shield.Size=UDim2.fromOffset(contentWidth,502)
+        view.side.Position=UDim2.fromOffset(narrow and (contentWidth-240)/2 or contentWidth+12,0)
         view.shield.Visible=narrow and view.side.Visible
     end
-    local factor=math.clamp(math.min((size.X-12)/totalWidth,(size.Y-barBottom-6)/622),0.1,0.95)
+    view.railX=totalWidth-railWidth
+    sidebar.Position=UDim2.fromOffset(view.railX,0)
+    menu.Size=UDim2.fromOffset(totalWidth,502)
+    local factor=math.clamp(math.min((size.X-12)/totalWidth,(size.Y-barBottom-6)/502),0.1,0.95)
     if not view.moved then
         left=(size.X-totalWidth*factor)/2
-        top=(size.Y-622*factor)/2
+        top=(size.Y-502*factor)/2
     end
     view.fitScale,view.fitWidth=factor,totalWidth
     scale.Scale = factor
     left = math.clamp(left, 0, math.max(0, size.X-totalWidth*factor))
-    top = math.clamp(top, barBottom, math.max(barBottom, size.Y-622*factor))
+    top = math.clamp(top, barBottom, math.max(barBottom, size.Y-502*factor))
     menu.Position = UDim2.fromOffset(left, top)
 end
 applyLayout=layout
@@ -1378,7 +1402,11 @@ listen(UserInputService, "InputChanged", function(input)
     end
 end)
 listen(UserInputService, "InputEnded", function(input)
-    if drag and input == drag.input then drag = nil end
+    if drag and input == drag.input then
+        local finish=drag.finish
+        drag=nil
+        if finish then finish() end
+    end
     if input == touchAim then touchAim = nil end
     if input.UserInputType == Config.AimKey then mouseAim = nil end
 end)
@@ -1457,30 +1485,58 @@ local function toggle(page,y,text,key,name,x,change,rowHeight)
     local width=half and 210 or 430
     local h=rowHeight or 48
     local row=element("TextButton",page,name,x or 0,y,width,h,nil,7)
-    local title=label(row,text,21,0,width-68,h,14,ink)
+    local title=label(row,text,16,0,width-82,h,14,ink)
     title.Font=Enum.Font.BuilderSansMedium
-    local glow=element("Frame",row,"Glow",width-43,h/2-13,26,26,pref.tone[5],7)
-    glow.BackgroundTransparency=0.86
-    local track=element("Frame",row,"Checkbox",width-39,h/2-9,18,18,rgb(35,35,40),4)
-    local tick=element("TextLabel",track,"Tick",0,-1,18,19)
-    tick.Text,tick.Font,tick.TextSize="✓",Enum.Font.BuilderSansBold,15
-    tick.TextColor3=ink
-    local function paint()
+    title.TextTruncate=Enum.TextTruncate.AtEnd
+    local track=element("Frame",row,"Switch",width-58,h/2-11,42,22,dim,11)
+    local knob=element("Frame",track,"Thumb",3,3,16,16,ink,8)
+    local function paint(animate)
         local on=Config[key]
-        glow.Visible=on
-        tick.Visible=on
-        track.BackgroundColor3=on and pref.tone[6] or rgb(36,36,42)
-        title.TextColor3=on and ink or muted
+        local pos=UDim2.fromOffset(on and 23 or 3,3)
+        local tint=on and mint or rgb(65,66,76)
+        local thumb=on and panel or rgb(217,219,226)
+        if animate==true and tweens then
+            local timing=TweenInfo.new(0.16,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
+            tweens:Create(knob,timing,{Position=pos,BackgroundColor3=thumb}):Play()
+            tweens:Create(track,timing,{BackgroundColor3=tint}):Play()
+        else
+            knob.Position,knob.BackgroundColor3,track.BackgroundColor3=pos,thumb,tint
+        end
+        title.TextColor3=on and ink or rgb(185,187,198)
+    end
+    local function set(on)
+        if Config[key]==on then paint(true) return end
+        Config[key]=on
+        if view.paintSample then view.paintSample() end
+        paint(true)
+        if change then change() end
+        notify(text..(on and " on" or " off"),not on and "off",key)
     end
     row.BackgroundColor3=ink
     listen(row,"MouseEnter",function() row.BackgroundTransparency=0.955 end)
     listen(row,"MouseLeave",function() row.BackgroundTransparency=1 end)
-    listen(row,"Activated",function()
-        Config[key]=not Config[key]
-        if view.paintSample then view.paintSample() end
-        paint()
-        if change then change() end
-        notify(text..(Config[key] and " on" or " off"),not Config[key] and "off",key)
+    local swiped
+    listen(row,"InputBegan",function(input)
+        if input.UserInputType~=Enum.UserInputType.MouseButton1 and input.UserInputType~=Enum.UserInputType.Touch then return end
+        local start=input.Position.X
+        local delta=0
+        swiped=nil
+        drag={input=input,move=function(pos)
+            delta=pos.X-start
+            if math.abs(delta)>=6 then swiped=input end
+            if swiped then
+                local progress=math.clamp((Config[key] and 1 or 0)+delta/math.max(1,track.AbsoluteSize.X/2),0,1)
+                knob.Position=UDim2.fromOffset(3+20*progress,3)
+            end
+        end,finish=function()
+            if swiped then
+                if math.abs(delta)<6 then paint(true) else set(delta>0) end
+            end
+        end}
+    end)
+    listen(row,"Activated",function(input)
+        if swiped and input==swiped then return end
+        set(not Config[key])
     end)
     table.insert(refreshers,paint)
     paint()
@@ -1719,58 +1775,109 @@ slider(68,"Maximum distance","MaxDistance",50,500,1,"%.0f studs",tracking)
 slider(132,"FOV radius","FovRadius",30,400,1,"%.0f px",tracking)
 slider(196,"Assist chance","HitChance",0,100,1,"%.0f%%",tracking)
 
-local vis=group(visualPage,"Visibility",0,166)
-section(vis,"VISIBILITY",9)
-toggle(vis,32,"Show overlays","EspEnabled","TglEsp",0,nil,38)
-toggle(vis,32,"Line of sight","VisibleOnly","TglVisible",220,nil,38)
-rule(vis,18,71,394)
-toggle(vis,72,"Show FOV","ShowFov","TglFov",nil,nil,40)
+function view.shapeRenderer(circle,prefix)
+    local round=Instance.new("UICorner")
+    round.Parent=circle
+    local ring=Instance.new("UIStroke")
+    ring.Thickness,ring.Transparency,ring.Parent=1.5,0.22,circle
+    local edges={}
+    for i=1,6 do
+        local e=element("Frame",circle,prefix..i,0,0,10,2,mint,1)
+        e.AnchorPoint=Vector2.new(0.5,0.5)
+        e.BackgroundTransparency=0.22
+        edges[i]=e
+    end
+    return function(r)
+        local shape=pref.shape
+        local width=r*(shape==3 and math.sqrt(2) or 2)
+        circle.Rotation=shape==3 and 45 or 0
+        circle.Size=UDim2.fromOffset(width,width)
+        round.CornerRadius=UDim.new(shape==1 and 0.5 or 0,0)
+        ring.Color,ring.Enabled=mint,shape~=4
+        for i,e in ipairs(edges) do
+            e.Visible=shape==4
+            local angle=math.rad(30+(i-1)*60)
+            e.BackgroundColor3=mint
+            e.Position=UDim2.fromOffset(r+r*math.cos(angle)*math.sqrt(3)/2,r+r*math.sin(angle)*math.sqrt(3)/2)
+            e.Size=UDim2.fromOffset(r+1,2)
+            e.Rotation=120+(i-1)*60
+        end
+    end
+end
 do
+    local function headingFor(card,text)
+        element("Frame",card,"SectionAccent",16,14,3,15,mint,2)
+        caption(card,text,28,8,290,26,15)
+    end
+    local vis=group(visualPage,"Visibility",0,76)
+    headingFor(vis,"Visibility")
+    toggle(vis,35,"Show overlays","EspEnabled","TglEsp",0,nil,36)
+    toggle(vis,35,"Line of sight","VisibleOnly","TglVisible",220,nil,36)
+    local layers=group(visualPage,"Layers",84,146)
+    headingFor(layers,"Player overlays")
+    local rows,lines={},{}
+    for i,opt in ipairs({{"Boxes","ShowBoxESP","TglBox"},{"3D boxes","Box3D","Tgl3D"},
+        {"Names","ShowName","TglName"},{"Health + armour","ShowHealthBar","TglHealth"},{"Skeletons","Skeleton","TglSkeleton"}}) do
+        rows[i]=toggle(layers,0,opt[1],opt[2],opt[3],0,nil,34)
+        if i<5 then lines[i]=element("Frame",layers,"Line",16,37+i*46,398,1,dim) end
+    end
+    local fov=group(visualPage,"FieldSize",238,144)
+    local show=toggle(fov,3,"Show FOV","ShowFov","TglFov",nil,nil,36)
+    local sample=element("Frame",fov,"ShapePreview",16,56,398,186,rgb(8,9,13),9)
+    sample.BackgroundTransparency=0.28
+    for i=-5,5 do
+        element("Frame",sample,"Grid",199+i*36,10,1,166,muted).BackgroundTransparency=0.91
+    end
+    for i=-2,2 do
+        element("Frame",sample,"Grid",10,93+i*36,378,1,muted).BackgroundTransparency=0.91
+    end
+    element("Frame",sample,"Centre",197,91,4,4,ink,2)
+    local outline=element("Frame",sample,"ShapeOutline",199,93,80,80)
+    outline.AnchorPoint=Vector2.new(0.5,0.5)
+    local draw=view.shapeRenderer(outline,"SampleEdge")
     local choices={}
     local function paint()
+        draw(26+50*(Config.FovRadius-30)/370)
         for n,b in ipairs(choices) do
-            b.BackgroundColor3=pref.shape==n and pref.tone[2] or pref.tone[14]
-            b.TextColor3=pref.shape==n and mint or muted
+            b.BackgroundColor3=pref.shape==n and mint or pref.tone[14]
+            b.TextColor3=pref.shape==n and panel or ink
         end
     end
     for i,name in ipairs({"Circle","Square","Diamond","Hexagon"}) do
-        local b=element("TextButton",vis,"Fov"..name,17+(i-1)*101,117,94,33,surface,7)
+        local b=element("TextButton",fov,"Fov"..name,16+(i-1)*101,43,95,34,surface,7)
         b.Text,b.TextSize=name,13
         choices[i]=b
-        listen(b,"Activated",function()
-            pref.shape=i
-            paint()
-            pref.save()
-        end)
+        listen(b,"Activated",function() pref.shape=i paint() pref.save() end)
     end
+    local radius=element("Frame",fov,"RadiusControl",0,84,430,58)
+    slider(0,"FOV radius","FovRadius",30,400,1,"%.0f px",radius)
+    local sync=view.refreshRadius
+    view.refreshRadius=function() sync() paint() end
     table.insert(refreshers,paint)
     paint()
-end
-local fovPanel=group(visualPage,"FieldSize",187,195)
-section(fovPanel,"FIELD OF VIEW",12)
-slider(49,"FOV radius","FovRadius",30,400,1,"%.0f px",fovPanel)
-rule(fovPanel,18,114,394)
-label(fovPanel,"The radius sets the size of the selected shape.",20,128,392,36,13,muted)
-local layers=group(visualPage,"Layers",180,202)
-section(layers,"OVERLAYS",9)
-do
-    local rows={
-        toggle(layers,35,"Boxes","ShowBoxESP","TglBox",nil,nil,32),
-        toggle(layers,67,"3D boxes","Box3D","Tgl3D",nil,nil,32),
-        toggle(layers,99,"Names","ShowName","TglName",nil,nil,32),
-        toggle(layers,131,"Health + armour","ShowHealthBar","TglHealth",nil,nil,32),
-        toggle(layers,163,"Skeletons","Skeleton","TglSkeleton",nil,nil,32),
-    }
-    local dividers={}
-    for n=1,4 do dividers[n]=element("Frame",layers,"Line",20,43+n*64,390,1,dim) end
+    local wasWide
     function view.fitVisuals(wide)
-        fovPanel.Visible=wide
-        layers.Position=UDim2.fromOffset(wide and 446 or 0,wide and 0 or 180)
-        layers.Size=UDim2.fromOffset(430,wide and 382 or 202)
-        for n,row in ipairs(rows) do
-            row.Position=UDim2.fromOffset(0,wide and 59+(n-1)*64 or 35+(n-1)*32)
-            if dividers[n] then dividers[n].Visible=wide end
+        if wasWide==wide then return end
+        wasWide=wide
+        vis.Size=UDim2.fromOffset(430,wide and 88 or 76)
+        layers.Position=UDim2.fromOffset(0,wide and 102 or 84)
+        layers.Size=UDim2.fromOffset(430,wide and 280 or 146)
+        for i,row in ipairs(rows) do
+            local w=wide and 430 or 210
+            row.Size=UDim2.fromOffset(w,34)
+            row.Position=UDim2.fromOffset(wide and 0 or (i-1)%2*220,wide and 43+(i-1)*46 or 35+math.floor((i-1)/2)*35)
+            for _,o in ipairs(row:GetChildren()) do
+                if o.Name=="Switch" then o.Position=UDim2.fromOffset(w-58,6)
+                elseif o.Name=="Label" then o.Size=UDim2.fromOffset(w-82,34) end
+            end
+            if lines[i] then lines[i].Visible=wide end
         end
+        fov.Position=UDim2.fromOffset(wide and 446 or 0,wide and 0 or 238)
+        fov.Size=UDim2.fromOffset(430,wide and 382 or 144)
+        show.Position=UDim2.fromOffset(0,wide and 10 or 3)
+        sample.Visible=wide
+        for i,b in ipairs(choices) do b.Position=UDim2.fromOffset(16+(i-1)*101,wide and 258 or 43) end
+        radius.Position=UDim2.fromOffset(0,wide and 309 or 84)
     end
 end
 local glowPanel=group(stylePage,"GlowOptions",0,166)
@@ -2620,10 +2727,10 @@ label(linePanel,"Matched lines use the selected glow colour.",21,163,390,31,12,m
 
 -- Local sample rig, independent of live characters and their equipment.
 do
-    view.shield=element("TextButton",menu,"CloseBackdrop",0,120,462,502,panel,10)
+    view.shield=element("TextButton",menu,"CloseBackdrop",0,0,462,502,panel,10)
     view.shield.ZIndex=5
     view.shield.BackgroundTransparency=0.26
-    view.side=element("Frame",menu,"PreviewWindow",958,120,240,502,pref.tone[8],12)
+    view.side=element("Frame",menu,"PreviewWindow",920,0,240,502,pref.tone[8],12)
     view.side.ZIndex=6
     view.side.Active=true
     edge(view.side)
@@ -3286,33 +3393,7 @@ local circle = element("Frame", overlay, "AimCircle", 0, 0, 280, 280, nil)
 circle.AnchorPoint = Vector2.new(0.5, 0.5)
 circle.Position = UDim2.fromScale(0.5, 0.5)
 do
-    local round=Instance.new("UICorner")
-    round.Parent=circle
-    local ring=Instance.new("UIStroke")
-    ring.Thickness,ring.Transparency,ring.Parent=1.5,0.22,circle
-    local edges={}
-    for i=1,6 do
-        local e=element("Frame",circle,"HexEdge"..i,0,0,10,2,mint,1)
-        e.AnchorPoint=Vector2.new(0.5,0.5)
-        e.BackgroundTransparency=0.22
-        edges[i]=e
-    end
-    function view.drawFov(r)
-        local shape=pref.shape
-        local width=r*(shape==3 and math.sqrt(2) or 2)
-        circle.Rotation=shape==3 and 45 or 0
-        circle.Size=UDim2.fromOffset(width,width)
-        round.CornerRadius=UDim.new(shape==1 and 0.5 or 0,0)
-        ring.Color,ring.Enabled=mint,shape~=4
-        for i,e in ipairs(edges) do
-            e.Visible=shape==4
-            local angle=math.rad(30+(i-1)*60)
-            e.BackgroundColor3=mint
-            e.Position=UDim2.fromOffset(r+r*math.cos(angle)*math.sqrt(3)/2,r+r*math.sin(angle)*math.sqrt(3)/2)
-            e.Size=UDim2.fromOffset(r+1,2)
-            e.Rotation=120+(i-1)*60
-        end
-    end
+    view.drawFov=view.shapeRenderer(circle,"HexEdge")
     function pref.distance(x,y)
         x,y=math.abs(x),math.abs(y)
         if pref.shape==2 then return math.max(x,y)^2 end
@@ -3720,8 +3801,8 @@ do
         else
             place(row,0,x==0 and 14 or 90,430,48)
             each(row,function(o,u,v,n)
-                if n=="Glow" or n=="Checkbox" then place(o,u+220,v)
-                elseif n=="Label" then place(o,u,v,362) end
+                if n=="Switch" then place(o,u+220,v)
+                elseif n=="Label" then place(o,u,v,348) end
             end)
         end
     end)
@@ -4213,8 +4294,8 @@ function view.reveal(t)
     local factor=view.fitScale or 1
     local inset=factor*0.21*ease
     scale.Scale=factor-inset
-    menu.Position=UDim2.fromOffset(left+(view.fitWidth or 976)*inset/2,top+311*inset+62*remaining^3)
-    sidebar.Position=UDim2.fromOffset(0,-108*math.max(0,1-t/0.82)^3)
+    menu.Position=UDim2.fromOffset(left+(view.fitWidth or 976)*inset/2,top+251*inset+62*remaining^3)
+    sidebar.Position=UDim2.fromOffset(view.railX+52*math.max(0,1-t/0.82)^3,0)
 end
 if tweens and view.fitScale then
     view.introTime=0
