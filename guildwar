@@ -1269,7 +1269,7 @@ local function placeMark()
     local size = markLayer.AbsoluteSize
     if size.X <= 0 or size.Y <= 0 then return end
     markScale.Scale = math.clamp((size.X-16)/350,0.1,1)
-    if docked then markX, markY = size.X-350*markScale.Scale-8, 6 end
+    if docked then markX, markY = (size.X-350*markScale.Scale)/2, 6 end
     markX = math.clamp(markX, 0, math.max(0, size.X - 350*markScale.Scale))
     markY = math.clamp(markY, 0, math.max(0, size.Y - 30*markScale.Scale))
     mark.Position = UDim2.fromOffset(math.floor(markX), math.floor(markY))
