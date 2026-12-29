@@ -59,7 +59,7 @@ end
 
 local rgb = Color3.fromRGB
 local ink, muted, mint = rgb(244,246,245), rgb(162,170,169), rgb(135,235,188)
-local panel, surface, dim = rgb(7,8,9), rgb(18,20,21), rgb(48,53,54)
+local panel, surface, dim = rgb(0,0,0), rgb(12,12,13), rgb(41,41,44)
 local tweens = game:GetService("TweenService")
 local function finishButton(item)
     item.AutoButtonColor = false
@@ -113,6 +113,85 @@ local function label(parent, text, x, y, w, h, size, color)
 end
 
 local brand = "Ts HUB"
+local function launch()
+local pref = {key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
+function pref.title()
+    return (pref.key:gsub("(%l)(%u)", "%1 %2"))
+end
+function pref.valid(name)
+    return type(name)=="string" and not pref.reserved[name] and name:match("^%w+$")
+        and pcall(function() assert(Enum.KeyCode[name]) end)
+end
+do
+    local http=game:GetService("HttpService")
+    local path="TsHub_"..tostring(LocalPlayer.UserId).."_v3.json"
+    local cache="TsHubAutoV3"
+    local attrs={"GW_ShowMark","GW_ShowKeys","TsHubNotify","TsTraceEnabled","TsTraceEstimate",
+        "TsTraceTime","TsTraceColour","TsRepeatHz"}
+    for _,sound in ipairs({"Hit","Elimination","Death","Shot"}) do
+        for _,suffix in ipairs({"Enabled","Volume","Choice"}) do
+            table.insert(attrs,"Ts"..sound..suffix)
+        end
+    end
+    local disk=type(readfile)=="function" and type(writefile)=="function"
+    local raw=LocalPlayer:GetAttribute(cache)
+    if not raw and disk then
+        local ok,data=pcall(readfile,path)
+        if ok then raw=data end
+    end
+    if type(raw)=="string" and #raw<8192 then
+        local ok,data=pcall(function() return http:JSONDecode(raw) end)
+        if ok and type(data)=="table" and data.version==3 and type(data.extra)=="table" then
+            if pref.valid(data.key) then pref.key=data.key end
+            pref.code,pref.rail=data.code,data.rail==true
+            for _,k in ipairs(attrs) do
+                local v=data.extra[k]
+                if type(v)=="boolean" or (type(v)=="number" and v>=0 and v<=800)
+                    or (k=="TsTraceColour" and type(v)=="string" and v:match("^%x%x%x%x%x%x$")) then
+                    LocalPlayer:SetAttribute(k,v)
+                end
+            end
+        end
+    end
+    Config.Watermark=LocalPlayer:GetAttribute("GW_ShowMark")~=false
+    Config.KeyList=LocalPlayer:GetAttribute("GW_ShowKeys")~=false
+    local last, pending, writing
+    local function flush()
+        if writing or not disk then return end
+        writing=true
+        while pending do
+            local text=pending
+            pending=nil
+            local ok,result=pcall(writefile,path,text)
+            if not ok or result==false then disk=false break end
+        end
+        writing=false
+        if pref.status and pref.status.Parent then
+            pref.status.Text=disk and "Autosaved on device" or "Saved for this session"
+        end
+    end
+    function pref.save()
+        if not pref.snapshot then return end
+        local extra={}
+        for _,k in ipairs(attrs) do extra[k]=LocalPlayer:GetAttribute(k) end
+        extra.TsTraceTime,extra.TsRepeatHz=Config.TraceTime,Config.RepeatHz
+        for _,name in ipairs({"Hit","Elimination","Death","Shot"}) do
+            local k="Ts"..name.."Volume"
+            extra[k]=Config[k]
+        end
+        local ok,text=pcall(function()
+            return http:JSONEncode({version=3,key=pref.key,code=pref.snapshot(),rail=pref.compact(),extra=extra})
+        end)
+        if not ok then pref.status.Text="Autosave unavailable" return end
+        if text==last then return end
+        last=text
+        LocalPlayer:SetAttribute(cache,text)
+        if disk then
+            pending=text
+            task.defer(flush)
+        else pref.status.Text="Saved for this session" end
+    end
+end
 Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
 local menu = element("Frame", ScreenGui, "Menu", 14, 52, 644, 522, panel, 15)
 local scale = Instance.new("UIScale")
@@ -185,7 +264,7 @@ do
         if #queue>2 then table.remove(queue) end
         refreshNotices(0)
     end
-    notify("Ready. Press Right Shift to toggle the menu.",nil,"ready")
+    notify("Ready. Press "..pref.title().." to toggle the menu.",nil,"ready")
 end
 
 local function rule(parent,x,y,w)
@@ -206,7 +285,7 @@ end
 edge(menu)
 local compact = false
 local content = element("Frame",menu,"Content",0,0,644,522)
-local sidebar = element("Frame",menu,"Workspace",0,0,174,522,rgb(12,13,14),15)
+local sidebar = element("Frame",menu,"Workspace",0,0,174,522,rgb(5,5,6),15)
 local sideDivider=element("Frame",sidebar,"Divider",173,0,1,522,rgb(35,37,43))
 local plaque = element("TextButton",sidebar,"Badge",14,16,38,38,rgb(22,44,35),11)
 plaque.Text=""
@@ -252,9 +331,9 @@ reopen.Text,reopen.Visible = brand,false
 rule(content,194,481,430)
 local summary = label(content,"",431,489,193,21,12,muted)
 summary.TextXAlignment = Enum.TextXAlignment.Right
-local keycap = element("TextLabel",content,"ShiftHint",194,490,75,20,surface,5)
-keycap.Text,keycap.TextSize = "Right Shift",11
-label(content,"Toggle menu",279,489,138,21,12,muted)
+local keycap = element("TextLabel",content,"ShiftHint",194,490,104,20,surface,5)
+keycap.Text,keycap.TextSize = pref.title(),11
+label(content,"Toggle menu",307,489,138,21,12,muted)
 -- The watermark uses the device-safe top edge independently of Roblox's top bar.
 local markLayer = Instance.new("ScreenGui")
 markLayer.Name = "TsTopBar"
@@ -263,7 +342,7 @@ markLayer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 markLayer.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 markLayer.DisplayOrder = ScreenGui.DisplayOrder+1
 markLayer.Parent = ScreenGui.Parent
-local mark = element("TextButton",markLayer,"Watermark",0,5,306,60,rgb(6,8,8),13)
+local mark = element("TextButton",markLayer,"Watermark",0,5,306,60,rgb(2,2,3),13)
 mark.AutoButtonColor = false
 edge(mark)
 local markScale = Instance.new("UIScale")
@@ -361,7 +440,7 @@ local function selectPage(index)
     for i,button in ipairs(tabs) do
         pages[i].Visible = i == index
         indicators[i].Visible = i == index
-        button.BackgroundColor3 = i == index and rgb(22,43,35) or rgb(12,13,14)
+        button.BackgroundColor3 = i == index and rgb(12,32,25) or rgb(5,5,6)
         navNames[i].TextColor3 = i == index and ink or muted
         navIcons[i](i==index and mint or muted)
     end
@@ -383,7 +462,7 @@ for i,title in ipairs(titles) do
         if not pages[i].Visible then button.BackgroundColor3=surface end
     end)
     listen(button,"MouseLeave",function()
-        if not pages[i].Visible then button.BackgroundColor3=rgb(12,13,14) end
+        if not pages[i].Visible then button.BackgroundColor3=rgb(5,5,6) end
     end)
     listen(button,"Activated",function() selectPage(i) end)
 end
@@ -426,10 +505,10 @@ do
         "style glow colours colors compact match skeleton",
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
-        "settings notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
+        "settings menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "bullet tracers tracer colors colours custom hex shot effects fade duration",
         "sounds audio hit elimination kill death bullet sounds volume preview","friends friend list ignore exclude bots"}
-    local results=element("Frame",content,"Results",346,59,228,50,rgb(17,20,21),11)
+    local results=element("Frame",content,"Results",346,59,228,50,rgb(8,8,9),11)
     results.Visible,results.ZIndex,results.Active=false,20,true
     edge(results)
     local hits={}
@@ -499,7 +578,7 @@ do
     local home = pages[6]
     local card=group(home,"MyPlayer",0,180)
     -- A layered mint backdrop for the local avatar, independent of any external art.
-    local art=element("Frame",card,"Portrait",268,10,152,160,rgb(13,28,25),12)
+    local art=element("Frame",card,"Portrait",268,10,152,160,rgb(5,16,13),12)
     for n=0,4 do
         local size=148-n*24
         local arc=element("Frame",art,"Halo",76-size/2,80-size/2,size,size,nil,size/2)
@@ -649,7 +728,15 @@ local function aimDown()
     end
     return UserInputService:IsMouseButtonPressed(Config.AimKey)
 end
+function pref.refresh()
+    keycap.Text=pref.title()
+    if pref.cap then pref.cap.Text=pref.title() pref.cap.TextScaled=#pref.title()>11 end
+    if pref.button then pref.button.Text=pref.listening and "Press a key…" or pref.title() end
+end
 local function toggleMenu()
+    pref.listening=false
+    pref.refresh()
+    pref.save()
     hideSearch()
     disarm()
     drag = nil
@@ -666,7 +753,21 @@ end)
 listen(close, "Activated", toggleMenu)
 listen(reopen, "Activated", toggleMenu)
 listen(UserInputService, "InputBegan", function(input, processed)
-    if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode == Enum.KeyCode.RightShift then toggleMenu() end
+    if input.UserInputType~=Enum.UserInputType.Keyboard or UserInputService:GetFocusedTextBox() then return end
+    if pref.listening then
+        pref.consumed=input
+        if input.KeyCode==Enum.KeyCode.Escape then
+            pref.listening=false
+        elseif processed or not pref.valid(input.KeyCode.Name) then
+            pref.button.Text="Try another key"
+            return
+        else
+            pref.key=input.KeyCode.Name
+            pref.listening=false
+            pref.save()
+        end
+        pref.refresh()
+    elseif not processed and input.KeyCode==Enum.KeyCode[pref.key] then toggleMenu() end
 end)
 
 local markX, markY, docked = 14, 8, true
@@ -851,13 +952,29 @@ toggle(display,48,"Notifications","Notifications","TglNotifications",nil,functio
 end)
 rule(display,16,96,398)
 slider(98,"Camera FOV","CameraFov",0,120,1,"%.0f°",display)
-section(settings,"SHORTCUTS",193)
+caption(settings,"SHORTCUTS",2,193,95,20,11)
+rule(settings,99,203,112)
+pref.status=label(settings,"Autosave",217,191,212,22,12,muted)
+pref.status.TextXAlignment=Enum.TextXAlignment.Right
 local guide=group(settings,"Shortcuts",218,90)
-for i,pair in ipairs({{"R Shift","Menu"},{"F4","Keybinds"},{"RMB","Hold aim"},{"F6","Overlays"},{"F7","Glow"},{"F8","Skeletons"}}) do
+for i,pair in ipairs({{pref.title(),"Menu"},{"F4","Keybinds"},{"RMB","Hold aim"},{"F6","Overlays"},{"F7","Glow"},{"F8","Skeletons"}}) do
     local x,y=12+((i-1)%2)*214,7+math.floor((i-1)/2)*27
-    local cap=element("TextLabel",guide,"Key",x,y,58,21,rgb(35,39,40),5)
+    if i==1 then
+        pref.button=element("TextButton",guide,"MenuKey",x,y-2,113,25,mint,6)
+        pref.button.TextColor3,pref.button.TextSize=panel,12
+        label(guide,"Menu key",x+121,y,80,21,13,ink)
+        listen(pref.button,"Activated",function()
+            pref.listening=not pref.listening
+            pref.refresh()
+        end)
+        listen(pages[7],"Changed",function(prop)
+            if prop=="Visible" and not pages[7].Visible then pref.listening=false pref.refresh() end
+        end)
+    else
+    local cap=element("TextLabel",guide,"Key",x,y,58,21,rgb(25,25,27),5)
     cap.Text,cap.TextSize=pair[1],11
     label(guide,pair[2],x+69,y,120,21,13,ink)
+    end
 end
 caption(settings,"End session",2,330,215,21,14)
 label(settings,"Closes the hub until you reload.",2,351,232,21,12,muted)
@@ -880,11 +997,12 @@ do
     rule(list,12,34,222)
     local states = {}
     local green = rgb(154,235,205)
-    for i,row in ipairs({{"Menu","R Shift"},{"Aim assist",UserInputService.TouchEnabled and "Aim / RMB" or "RMB"},{"ESP","F6"},{"Glow","F7"},{"Skeletons","F8"}}) do
+    for i,row in ipairs({{"Menu",pref.title()},{"Aim assist",UserInputService.TouchEnabled and "Aim / RMB" or "RMB"},{"ESP","F6"},{"Glow","F7"},{"Skeletons","F8"}}) do
         local y = 41+(i-1)*27
         label(list,row[1],12,y,79,23,12,ink)
         local cap = element("TextLabel",list,"Binding",92,y,70,22,surface,5)
         cap.Text,cap.TextSize = row[2],11
+        if i==1 then pref.cap=cap pref.refresh() end
         states[i] = label(list,"",166,y,68,22,11,muted)
         states[i].Name = "KeyState"..i
         states[i].TextXAlignment = Enum.TextXAlignment.Right
@@ -925,7 +1043,7 @@ do
     local hotkeys = {[Enum.KeyCode.F4]="KeyList",[Enum.KeyCode.F6]="EspEnabled",
         [Enum.KeyCode.F7]="Glow",[Enum.KeyCode.F8]="Skeleton"}
     listen(UserInputService,"InputBegan",function(input,processed)
-        if processed or UserInputService:GetFocusedTextBox() then return end
+        if pref.listening or pref.consumed==input or processed or UserInputService:GetFocusedTextBox() then return end
         local key = hotkeys[input.KeyCode]
         if key then flip(key) end
     end)
@@ -1419,7 +1537,7 @@ do
         box.TextColor3,box.PlaceholderColor3 = ink,muted
         box.ClearTextOnFocus,box.MultiLine = false,false
         box.Font,box.TextSize = Enum.Font.BuilderSansMedium,14
-        box.BackgroundColor3=rgb(11,13,14)
+        box.BackgroundColor3=rgb(4,4,5)
         edge(box)
         return box
     end
@@ -1458,7 +1576,7 @@ do
         for i,b in ipairs(buttons) do
             b.Text = slots[i] and slots[i].name or "Slot "..i
             b.TextTruncate = Enum.TextTruncate.AtEnd
-            b.BackgroundColor3 = i == n and rgb(22,43,35) or surface
+            b.BackgroundColor3 = i == n and rgb(12,32,25) or surface
             b.TextColor3 = i == n and mint or muted
         end
     end
@@ -1516,6 +1634,11 @@ do
             report("Local slots only. Export before leaving.")
         end
     end
+    if apply(pref.code) then feedback.Text="Restored your last settings." end
+    if pref.rail then switchRail() end
+    pref.compact=function() return compact end
+    pref.snapshot=snapshot
+    pref.save()
     listen(save,"Activated",function()
         if busy then report("Saving. Please wait.") return end
         if slots[index] and (not pending or os.clock()>pending) then
@@ -1864,7 +1987,7 @@ do
         first=math.clamp(first,1,1+5*math.floor(math.max(0,total-1)/5))
         empty.Visible=total==0
         only.Text=onlyMarked and "✓  Friends only" or "All characters"
-        only.BackgroundColor3=onlyMarked and rgb(22,43,35) or surface
+        only.BackgroundColor3=onlyMarked and rgb(12,32,25) or surface
         for i,slot in ipairs(rows) do
             local e=entries[first+i-1]
             slot.entry=e
@@ -2245,6 +2368,8 @@ end
 local appliedRevision = 0
 local previousMode
 local function render(dt)
+    pref.elapsed=(pref.elapsed or 0)+dt
+    if pref.elapsed>=0.6 and not drag then pref.elapsed=0 pref.save() end
     refreshSession(dt)
     updateFriends(dt)
     refreshNotices(dt)
@@ -2385,6 +2510,7 @@ local stopped = false
 local function cleanup()
     if stopped then return end
     stopped = true
+    pref.save()
     markLayer:Destroy()
     stopTraces()
     stopSounds()
@@ -2412,6 +2538,60 @@ if script then
     listen(script, "Destroying", function()
         cleanup()
         ScreenGui:Destroy()
+    end)
+end
+end
+
+-- A local convenience lock. Only create the main interface after unlock.
+do
+    local card=element("Frame",ScreenGui,"Access",0,0,350,258,panel,16)
+    card.AnchorPoint=Vector2.new(0.5,0.5)
+    card.Position=UDim2.fromScale(0.5,0.5)
+    local fit=Instance.new("UIScale")
+    fit.Parent=card
+    local function resize()
+        local size=ScreenGui.AbsoluteSize
+        fit.Scale=math.clamp(math.min((size.X-28)/350,(size.Y-28)/258),0.1,1)
+    end
+    resize()
+    local resizeConn=ScreenGui.Changed:Connect(function(k) if k=="AbsoluteSize" then resize() end end)
+    local rim=Instance.new("UIStroke")
+    rim.Color=dim
+    rim.Parent=card
+    element("Frame",card,"Dot",24,26,8,8,mint,4)
+    local name=label(card,brand,41,17,200,26,15,ink)
+    name.Font=Enum.Font.BuilderSansBold
+    local cancel=element("TextButton",card,"Cancel",294,14,34,32,surface,8)
+    cancel.Text="×"
+    cancel.TextSize=20
+    local heading=label(card,"Unlock your menu",24,55,302,32,24,ink)
+    heading.Font=Enum.Font.BuilderSansBold
+    local field=element("TextBox",card,"AccessKey",24,100,302,44,surface,9)
+    field.Text,field.PlaceholderText="","Enter access key"
+    field.TextColor3,field.PlaceholderColor3=ink,muted
+    field.Font,field.TextSize=Enum.Font.BuilderSansMedium,15
+    field.ClearTextOnFocus=false
+    local hint=label(card,"Keys are case-sensitive.",25,149,300,24,13,muted)
+    local go=element("TextButton",card,"Unlock",24,189,302,45,mint,9)
+    go.Text,go.TextColor3,go.Font="Unlock  →",panel,Enum.Font.BuilderSansBold
+    local done=false
+    local function submit()
+        if done then return end
+        if field.Text~="Taylor" then
+            field.Text=""
+            hint.Text,hint.TextColor3="Incorrect key. Try again.",rgb(255,136,136)
+            return
+        end
+        done=true
+        field.Text=""
+        resizeConn:Disconnect()
+        card:Destroy()
+        launch()
+    end
+    go.Activated:Connect(submit)
+    field.FocusLost:Connect(function(enter) if enter then submit() end end)
+    cancel.Activated:Connect(function()
+        if not done then done=true resizeConn:Disconnect() ScreenGui:Destroy() end
     end)
 end
 -- END Ts HUB
