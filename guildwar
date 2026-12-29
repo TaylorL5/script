@@ -115,7 +115,7 @@ end
 local brand = "Tactix"
 local function launch()
 Config.SkyTint,Config.SkyStrength=false,65
-local pref = {feed={size=100,enabled=true,damage=true,dealt=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
+local pref = {glass=false,feed={size=100,enabled=true,damage=true,dealt=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
 function pref.title()
     return (pref.key:gsub("(%l)(%u)", "%1 %2"))
 end
@@ -148,6 +148,7 @@ do
                     end
                 end
             end
+            pref.glass=data.glass==true
             if data.theme==2 or data.theme==3 then pref.theme=data.theme end
             if data.shape==2 or data.shape==3 or data.shape==4 then pref.shape=data.shape end
             if type(data.profiles)=="table" then pref.savedProfiles=data.profiles end
@@ -193,7 +194,7 @@ do
         local extra={}
         for _,k in ipairs(attrs) do extra[k]=LocalPlayer:GetAttribute(k) end
         local ok,text=pcall(function()
-            return http:JSONEncode({version=3,feed=pref.feed,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),extra=extra,
+            return http:JSONEncode({version=3,feed=pref.feed,glass=pref.glass,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),extra=extra,
                 sky=pref.sky,tint=Config.SkyTint,strength=Config.SkyStrength})
         end)
         if not ok then pref.status.Text="Autosave unavailable" return end
@@ -426,7 +427,7 @@ local function navIcon(parent,index,shift,large)
     end
     return function(color) for _,p in ipairs(parts) do p[1][p[2]]=color end end
 end
-local view={active=3,pairs={2,1,4,3,8,10,7,5,9,6},single=false,order={6,3,1,8,9,7},groups={}}
+local view={glassCards={},active=3,pairs={2,1,4,3,8,10,7,5,9,6},single=false,order={6,3,1,8,9,7},groups={}}
 view.profile=element("Frame",sidebar,"Profile",759,9,203,60)
 view.bar=element("Frame",content,"TabLine",16,54,100,3,pref.tone[3],2)
 view.bar.ZIndex=3
@@ -496,6 +497,7 @@ unload.Position = UDim2.fromOffset(0,329)
 local function group(parent,key,y,h)
     local card = element("Frame",parent,key,0,y,430,h,surface,11)
     edge(card)
+    table.insert(view.glassCards,card)
     return card
 end
 local function section(parent, text, y)
@@ -1929,7 +1931,14 @@ do
         choices[n]={button=b,active=active}
         listen(b,"Activated",function() use(n) end)
     end
-    view.note(themes,292,"Changing themes keeps your glow and sky colours.")
+    view.themeNote=view.note(themes,292,"Changing themes keeps your glow and sky colours.").Parent
+    Config.LiquidGlass=pref.glass
+    local material=group(themes,"Material",289,43)
+    toggle(material,0,"Liquid Glass","LiquidGlass","TglGlass",nil,function()
+        pref.glass=Config.LiquidGlass
+        view.applyGlass()
+        pref.save()
+    end,43)
     paint()
     switch(false)
 end
@@ -3132,7 +3141,8 @@ do
     local themeName=caption(sample,"",20,189,390,40,16)
     function view.themeName() themeName.Text=({"Violet","Black & Red","Jet Black"})[pref.theme] end
     view.themeName()
-    place(find(themes,"Note"),446,292)
+    place(view.themeNote,446,292)
+    extra(view.themeNote)
     local alerts=view.alerts
     place(alerts,0,46,876,336)
     shift(alerts,0,0,0,52)
@@ -3167,6 +3177,97 @@ do
         view.fitRoster(wide)
     end
     layout()
+end
+
+-- Local glass surfaces. Leave the camera, world lighting and HUD untouched.
+do
+    local layers,reflections={},{}
+    local function opacity(points)
+        local keys={}
+        for i,p in ipairs(points) do keys[i]=NumberSequenceKeypoint.new(p[1],p[2]) end
+        return NumberSequence.new(keys)
+    end
+    local function addLayer(host,alpha,outer)
+        local base=host.BackgroundTransparency
+        local radius
+        for _,child in ipairs(host:GetChildren()) do
+            if child:IsA("UICorner") then radius=child.CornerRadius break end
+        end
+        local film=Instance.new("Frame")
+        film.Name="GlassFilm"
+        film.BackgroundColor3=rgb(238,246,255)
+        film.BorderSizePixel=0
+        film.Size=UDim2.fromScale(1,1)
+        film.ZIndex=0
+        film.Active=false
+        film.Selectable=false
+        film.Visible=false
+        if radius then
+            local corner=Instance.new("UICorner")
+            corner.CornerRadius=radius
+            corner.Parent=film
+        end
+        local sheen=Instance.new("UIGradient")
+        sheen.Rotation=outer and 32 or 68
+        sheen.Transparency=opacity({{0,0.82},{0.14,0.93},{0.36,0.98},{0.66,0.995},{0.91,0.954},{1,0.89}})
+        sheen.Parent=film
+        local rim=Instance.new("UIStroke")
+        rim.Color=rgb(244,249,255)
+        rim.Thickness=1
+        rim.Transparency=outer and 0.09 or 0.37
+        rim.Parent=film
+        local light=Instance.new("UIGradient")
+        light.Rotation=42
+        light.Transparency=opacity({{0,0.14},{0.23,0.73},{0.42,0.95},{0.7,0.88},{0.94,0.47},{1,0.25}})
+        light.Parent=rim
+        film.Parent=host
+        if outer then table.insert(reflections,{sheen,light}) end
+        table.insert(layers,{host=host,base=base,film=film,alpha=alpha})
+    end
+    local function build()
+        addLayer(content,0.32,true)
+        addLayer(sidebar,0.27,true)
+        addLayer(view.side,0.26,true)
+        addLayer(strip,0.42)
+        for _,card in ipairs(view.glassCards) do
+            local popup=card.Name=="SkyPicker" or card.Name=="ColourPicker"
+            addLayer(card,popup and 0.04 or 0.39)
+        end
+        local function accents(root)
+            for _,child in ipairs(root:GetChildren()) do
+                if child.Name=="PreviewHeader" or child.Name=="PlayerPreview" or child.Name=="Rig" or child.Name=="PointList" then
+                    addLayer(child,0.34)
+                elseif child:IsA("TextButton") and child.BackgroundColor3 and child.BackgroundTransparency==0
+                    and child.Size.X.Offset>=70 and child.Name~="SelfDestruct" and not child.Name:match("^Point%d") then
+                    addLayer(child,0.14)
+                elseif child:IsA("Frame") and child.Name~="GlassFilm" then
+                    accents(child)
+                end
+            end
+        end
+        accents(content)
+        accents(view.side)
+    end
+    function view.applyGlass()
+        if pref.glass and #layers==0 then build() end
+        for _,layer in ipairs(layers) do
+            layer.film.Visible=pref.glass
+            layer.host.BackgroundTransparency=pref.glass and layer.alpha or layer.base
+        end
+    end
+    view.applyGlass()
+    listen(UserInputService,"InputChanged",function(input)
+        if not pref.glass or not menu.Visible then return end
+        local kind=input.UserInputType
+        if kind~=Enum.UserInputType.MouseMovement and kind~=Enum.UserInputType.Touch then return end
+        local bounds=ScreenGui.AbsoluteSize
+        local x=math.clamp(input.Position.X/math.max(1,bounds.X),0,1)-0.5
+        local y=math.clamp(input.Position.Y/math.max(1,bounds.Y),0,1)-0.5
+        for _,pair in ipairs(reflections) do
+            pair[1].Rotation=32+22*x-10*y
+            pair[2].Rotation=42-38*x+16*y
+        end
+    end)
 end
 
 local function track(item)
