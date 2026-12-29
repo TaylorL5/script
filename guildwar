@@ -115,7 +115,7 @@ end
 local brand = "Tactix"
 local function launch()
 Config.SkyTint,Config.SkyStrength=false,65
-local pref = {theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
+local pref = {feed={enabled=true,damage=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
 function pref.title()
     return (pref.key:gsub("(%l)(%u)", "%1 %2"))
 end
@@ -138,6 +138,15 @@ do
     if type(raw)=="string" and #raw<8192 then
         local ok,data=pcall(function() return http:JSONDecode(raw) end)
         if ok and type(data)=="table" and data.version==3 and type(data.extra)=="table" then
+            if type(data.feed)=="table" then
+                for k,v in pairs(pref.feed) do
+                    local saved=data.feed[k]
+                    if type(saved)==type(v) then
+                        if type(saved)=="boolean" then pref.feed[k]=saved
+                        elseif saved==saved then pref.feed[k]=math.clamp(saved,0,1) end
+                    end
+                end
+            end
             if data.theme==2 or data.theme==3 then pref.theme=data.theme end
             if data.shape==2 or data.shape==3 or data.shape==4 then pref.shape=data.shape end
             if type(data.profiles)=="table" then pref.savedProfiles=data.profiles end
@@ -183,7 +192,7 @@ do
         local extra={}
         for _,k in ipairs(attrs) do extra[k]=LocalPlayer:GetAttribute(k) end
         local ok,text=pcall(function()
-            return http:JSONEncode({version=3,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),rail=pref.compact(),extra=extra,
+            return http:JSONEncode({version=3,feed=pref.feed,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),rail=pref.compact(),extra=extra,
                 sky=pref.sky,tint=Config.SkyTint,strength=Config.SkyStrength})
         end)
         if not ok then pref.status.Text="Autosave unavailable" return end
@@ -516,7 +525,7 @@ do
         "style glow colours colors compact match skeleton picker hsv hex custom",
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
-        "settings themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
+        "settings combat feed damage taken hit kill death move themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "friends friend list ignore exclude bots",
         "world sky color colour atmosphere tint intensity strength custom hex sunset dusk","server rejoin hop low population switch lobby"}
     local results=element("Frame",content,"Results",671,51,228,50,rgb(8,8,9),8)
@@ -538,8 +547,9 @@ do
             local index=matches[row]
             if index then
                 local themeQuery=search.Text:lower():find("theme",1,true)
+                local alertQuery=search.Text:lower():match("combat") or search.Text:lower():match("damage") or search.Text:lower():match("kill") or search.Text:lower():match("death") or search.Text:lower():match("alert") or search.Text:lower():match("feed")
                 selectPage(index)
-                if index==7 and themeQuery and view.showThemes then view.showThemes(true) end
+                if index==7 and view.showThemes then view.showThemes(themeQuery and true or alertQuery and "alerts" or false) end
             end
         end)
     end
@@ -574,8 +584,9 @@ do
             find()
             if matches[1] then
                 local themeQuery=search.Text:lower():find("theme",1,true)
+                local alertQuery=search.Text:lower():match("combat") or search.Text:lower():match("damage") or search.Text:lower():match("kill") or search.Text:lower():match("death") or search.Text:lower():match("alert") or search.Text:lower():match("feed")
                 selectPage(matches[1])
-                if matches[1]==7 and themeQuery and view.showThemes then view.showThemes(true) end
+                if matches[1]==7 and view.showThemes then view.showThemes(themeQuery and true or alertQuery and "alerts" or false) end
             end
         else
             task.delay(0.25,function()
@@ -760,6 +771,7 @@ function pref.refresh()
     if pref.button then pref.button.Text=pref.listening and "Press a key…" or pref.title() end
 end
 local function toggleMenu()
+    if view.finishMove and view.finishMove() then return end
     if view.dismissPicker then view.dismissPicker() end
     pref.listening=false
     pref.refresh()
@@ -1296,21 +1308,365 @@ unload.Size=UDim2.fromOffset(184,36)
 unload.Position=UDim2.fromOffset(236,10)
 unload.TextSize=13
 
+-- Combat feed is independent of menu notices. Position is saved, edit mode is not.
+do
+    local page=element("Frame",settingsHost,"AlertsPanel",0,46,430,336)
+    view.alerts=page
+    local options=group(page,"AlertOptions",0,188)
+    local spot=group(page,"Placement",201,84)
+    local move=element("TextButton",spot,"MoveFeed",12,36,197,36,mint,7)
+    move.Text,move.TextColor3="Move",panel
+    local reset=element("TextButton",spot,"ResetFeed",219,36,199,36,pref.tone[14],7)
+    reset.Text="Reset position"
+    caption(spot,"Feed position",14,4,214,27,14)
+    local lock=label(spot,"Locked",255,4,158,27,13,muted)
+    lock.TextXAlignment=Enum.TextXAlignment.Right
+    view.note(page,296,"Alerts last 3 seconds. Select Move, drag, then Done.")
+    local host=element("Frame",ScreenGui,"CombatFeed",0,0,556,114)
+    host.ZIndex=10
+    local factor=Instance.new("UIScale")
+    factor.Parent=host
+    local editor=element("Frame",host,"MoveControls",0,0,556,114,panel,8)
+    editor.Visible=false
+    editor.ZIndex=5
+    edge(editor)
+    local grip=element("TextButton",editor,"DragFeed",0,0,556,114,nil)
+    grip.Active=true
+    caption(grip,"Drag to reposition",16,11,230,24,14)
+    label(grip,"Press Done to lock.",16,34,230,18,12,muted)
+    local example=element("Frame",grip,"Example",12,66,532,34,panel,2)
+    edge(example)
+    caption(example,"Damage taken",12,0,107,34,13)
+    label(example,"Left arm   ·   −18 HP",132,0,174,34,13,ink)
+    label(example,"Behind   ·   24 studs",309,0,150,34,12,muted)
+    label(example,"62 ms",468,0,50,34,12,muted).TextXAlignment=Enum.TextXAlignment.Right
+    local done=element("TextButton",editor,"LockFeed",441,14,103,36,rgb(32,32,32),5)
+    done.Text,done.TextColor3="Done",ink
+    local queue,rows={},{}
+    local editing=false
+    local px,py,spanX,spanY=0,0,0,0
+    local function place()
+        local size=ScreenGui.AbsoluteSize
+        if size.X<=0 or size.Y<=0 then return end
+        local zoom=math.clamp(math.min((size.X-16)/556,(size.Y-16)/114),0.1,1)
+        factor.Scale=zoom
+        spanX=math.max(0,size.X-556*zoom-16)
+        spanY=math.max(0,size.Y-114*zoom-16)
+        px=8+spanX*pref.feed.x
+        py=8+spanY*pref.feed.y
+        host.Position=UDim2.fromOffset(math.floor(px),math.floor(py))
+    end
+    place()
+    listen(ScreenGui,"Changed",function(k) if k=="AbsoluteSize" then place() end end)
+    for i=1,3 do
+        local card=element("Frame",host,"Alert"..i,0,0,556,34,panel,2)
+        card.Visible=false
+        local heading=caption(card,"",13,0,106,34,13)
+        heading.TextColor3=rgb(255,255,255)
+        local info=label(card,"",133,0,177,34,13,rgb(221,221,221))
+        info.TextTruncate=Enum.TextTruncate.AtEnd
+        local ping=label(card,"",490,0,54,34,12,rgb(190,190,190))
+        ping.TextXAlignment=Enum.TextXAlignment.Right
+        local meta=label(card,"",316,0,169,34,12,rgb(174,174,174))
+        meta.TextTruncate=Enum.TextTruncate.AtEnd
+        local divider=element("Frame",card,"Separator",121,9,1,16,rgb(62,62,62))
+        local timer=element("Frame",card,"Lifetime",2,33,552,1,rgb(145,145,145))
+        rows[i]={card=card,title=heading,detail=info,timer=timer,meta=meta,ping=ping,divider=divider}
+    end
+    local function send(kind,title,detail,meta)
+        if not pref.feed.enabled or not pref.feed[kind] then return end
+        local ok,ping=pcall(function() return LocalPlayer:GetNetworkPing() end)
+        local latency=ok and type(ping)=="number" and math.floor(ping*1000+0.5).." ms" or ""
+        table.insert(queue,1,{kind=kind,title=title,detail=detail,meta=meta or "",ping=latency,age=0,y=40})
+        if #queue>3 then table.remove(queue) end
+        return queue[1]
+    end
+    function view.tickFeed(dt)
+        for i=#queue,1,-1 do
+            local item=queue[i]
+            item.age=item.age+dt
+            if item.age>=3 then table.remove(queue,i) end
+        end
+        host.Visible=editing or #queue>0
+        for i,row in ipairs(rows) do
+            local item=queue[i]
+            row.card.Visible=not editing and item~=nil
+            if item then
+                local a=item.age
+                local alpha=math.min(1-(1-math.clamp(a/0.24,0,1))^3,1-math.clamp((a-2.68)/0.32,0,1)^2)
+                local target=(114-#queue*40+6)/2+(i-1)*40
+                item.y=item.y+(target-item.y)*(1-math.exp(-19*dt))
+                local direction=pref.feed.x>0.5 and 1 or -1
+                local x=direction*(1-alpha)*38
+                if a<0.24 then x=x-direction*math.sin(a/0.24*math.pi)*4 end
+                row.card.Position=UDim2.fromOffset(x,item.y)
+                row.card.BackgroundTransparency=1-alpha
+                row.divider.BackgroundTransparency=1-alpha
+                row.title.Text,row.detail.Text=item.title,item.detail
+                row.title.TextTransparency,row.detail.TextTransparency=1-alpha,1-alpha
+                row.meta.Text,row.ping.Text=item.meta,item.ping
+                row.meta.TextTransparency,row.ping.TextTransparency=1-alpha,1-alpha
+                row.timer.BackgroundTransparency=1-alpha*0.65
+                row.timer.Size=UDim2.fromOffset(552*(1-a/3),1)
+            end
+        end
+    end
+    local function sync()
+        for i=#queue,1,-1 do
+            if not pref.feed.enabled or not pref.feed[queue[i].kind] then table.remove(queue,i) end
+        end
+        move.Text=pref.feed.enabled and "Move" or "Feed off"
+        move.BackgroundColor3=pref.feed.enabled and mint or dim
+        move.TextColor3=pref.feed.enabled and panel or muted
+        view.tickFeed(0)
+        pref.save()
+    end
+    for i,item in ipairs({{"Combat alerts","enabled"},{"Damage taken","damage"},{"Kills","kill"},{"Deaths","death"}}) do
+        local key="Feed"..item[2]
+        Config[key]=pref.feed[item[2]]
+        toggle(options,1+(i-1)*46,item[1],key,key,nil,function()
+            pref.feed[item[2]]=Config[key]
+            sync()
+        end,46)
+        if i<4 then rule(options,18,46*i,394) end
+    end
+    local function edit(on)
+        editing=on
+        drag=nil
+        editor.Visible=on
+        menu.Visible=not on
+        reopen.Visible=false
+        lock.Text=on and "Moving" or "Locked"
+        view.tickFeed(0)
+        if not on then pref.save() end
+    end
+    view.finishMove=function()
+        if editing then edit(false) return true end
+        return false
+    end
+    listen(move,"Activated",function()
+        if pref.feed.enabled then disarm() edit(true) end
+    end)
+    listen(done,"Activated",function() edit(false) end)
+    listen(reset,"Activated",function()
+        pref.feed.x,pref.feed.y=0,0.5
+        place()
+        pref.save()
+    end)
+    listen(grip,"InputBegan",function(input)
+        if not editing or (input.UserInputType~=Enum.UserInputType.MouseButton1 and input.UserInputType~=Enum.UserInputType.Touch) then return end
+        local origin,x,y=input.Position,px,py
+        drag={input=input,move=function(pos)
+            if not editing then return end
+            pref.feed.x=math.clamp((x+pos.X-origin.X-8)/math.max(1,spanX),0,1)
+            pref.feed.y=math.clamp((y+pos.Y-origin.Y-8)/math.max(1,spanY),0,1)
+            place()
+        end}
+    end)
+    sync()
+
+    local watches={}
+    local bodyNames={head="Head",torso="Torso",uppertorso="Chest",lowertorso="Lower torso",
+        chest="Chest",pelvis="Pelvis",humanoidrootpart="Torso",neck="Neck"}
+    for _,side in ipairs({"Left","Right"}) do
+        for _,limb in ipairs({"arm","leg","hand","foot","upper arm","lower arm","upper leg","lower leg"}) do
+            bodyNames[side:lower()..limb:gsub(" ","")]=side.." "..limb
+        end
+    end
+    local function bodyName(value)
+        if typeof(value)=="Instance" then value=value.Name end
+        if type(value)=="string" then return bodyNames[value:lower():gsub("[%s_%-]","")] end
+    end
+    local function attacker(h,model)
+        for _,source in ipairs({h,model}) do
+            for _,key in ipairs({"creator","Creator","Killer","killer"}) do
+                local tag=source:FindFirstChild(key)
+                if tag and tag:IsA("ObjectValue") and tag.Value then
+                    local v=tag.Value
+                    if v:IsA("Player") then return v end
+                    if v:IsA("Model") then return Players:GetPlayerFromCharacter(v) or v end
+                end
+            end
+            local id=tonumber(source:GetAttribute("KillerUserId"))
+            if id and id>0 then
+                if id==LocalPlayer.UserId then return LocalPlayer end
+                return Players:GetPlayerByUserId(id)
+            end
+        end
+    end
+    local function who(target)
+        if target:IsA("Player") then return target.DisplayName or target.Name end
+        return target.Name
+    end
+    local function direction(target)
+        local character=LocalPlayer.Character
+        if not target or not character or target==LocalPlayer or target==character then return end
+        local other=target:IsA("Player") and target.Character or target
+        if not other then return end
+        local root=character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Torso")
+        local there=other:FindFirstChild("HumanoidRootPart") or other:FindFirstChild("Torso")
+        if not root or not there or not root.CFrame or not root.CFrame.PointToObjectSpace then return end
+        local offset=root.CFrame:PointToObjectSpace(there.Position)
+        local x,z=offset.X,offset.Z
+        local distance=math.floor(offset.Magnitude+0.5).." studs"
+        if x*x+z*z<0.01 then return nil,distance end
+        if math.abs(x)>math.abs(z) then return x>0 and "Right" or "Left",distance end
+        return z>0 and "Behind" or "Front",distance
+    end
+    local function bearing(side,distance,fallback)
+        if side and distance then return side.."  ·  "..distance end
+        return side or distance or fallback
+    end
+    local function duration(seconds)
+        if seconds<1 then return math.floor(seconds*1000+0.5).." ms" end
+        if seconds<60 then return string.format("%.1fs",seconds) end
+        return string.format("%dm %02ds",math.floor(seconds/60),math.floor(seconds%60))
+    end
+    local pending={}
+    local feedTime=0
+    local function reportPart(value)
+        local part=bodyName(value)
+        if not part then return end
+        local now=feedTime
+        if pending.amount and not pending.part and now-pending.time<0.18 then
+            pending.part=part
+        elseif pending.recent and now-pending.time<0.18 and not pending.amount then
+            pending.recent.detail=part.."   ·   "..pending.recent.detail
+            pending.recent=nil
+        else
+            pending.nextPart,pending.nextTime=part,now
+        end
+    end
+    -- Optional game-side hit confirmation, delivered alongside the replicated health change.
+    local hit=Instance.new("BindableEvent")
+    hit.Name="TactixHitPart"
+    hit.Parent=ScreenGui
+    listen(hit,"Event",reportPart)
+    local function flushHit()
+        if not pending.amount then return end
+        local amount=pending.amount
+        local loss=amount<0.05 and "<0.1" or amount<1 and string.format("%.1f",amount) or tostring(math.floor(amount+0.5))
+        local info=(pending.part and pending.part.."   ·   " or "").."−"..loss.." HP"
+        local side,dist=direction(pending.source)
+        if not side and pending.human and pending.human.Parent then
+            side,dist=direction(attacker(pending.human,pending.human.Parent))
+        end
+        local meta=bearing(pending.side or side,pending.distance or dist,math.ceil(pending.hp).." HP remaining")
+        local alert=send("damage","Damage taken",info,meta)
+        pending.recent=not pending.part and alert or nil
+        pending.amount,pending.part=nil,nil
+    end
+    local previousTick=view.tickFeed
+    view.tickFeed=function(dt)
+        feedTime=feedTime+dt
+        if pending.amount then
+            pending.wait=pending.wait+dt
+            if pending.part or pending.wait>=0.14 then flushHit() end
+        end
+        previousTick(dt)
+    end
+    function view.watchHuman(h)
+        if watches[h] or not h.Parent then return end
+        local model=h.Parent
+        local list={}
+        watches[h]=list
+        local function hook(event,fn)
+            if event then table.insert(list,event:Connect(fn)) end
+        end
+        local born,firstHit,lastHit,hits=os.clock(),nil,nil,0
+        local old=h.Health
+        local dead=old<=0
+        local function death()
+            if dead then return end
+            dead=true
+            local own=model==LocalPlayer.Character
+            if own then flushHit() end
+            local source=attacker(h,model)
+            if own then
+                local now=os.clock()
+                local side=direction(source)
+                local detail=source and source~=LocalPlayer and "Killed by "..who(source) or "Waiting to respawn"
+                if side then detail=side.."  ·  "..detail end
+                local meta="Alive "..duration(now-born)
+                if firstHit and now-lastHit<=10 then
+                    local elapsed=now-firstHit
+                    meta=meta.."  ·  "..(hits==1 and elapsed<0.05 and "1 hit" or "Fight "..duration(elapsed))
+                end
+                send("death","You died",detail,meta)
+            elseif source==LocalPlayer then
+                local side,dist=direction(model)
+                send("kill","Kill confirmed",who(Players:GetPlayerFromCharacter(model) or model),bearing(side,dist,"Eliminated"))
+            end
+        end
+        hook(h.Died,death)
+        if model==LocalPlayer.Character then
+            pending={}
+            for _,object in ipairs({h,model}) do
+                for _,attr in ipairs({"LastHitPart","HitPart","LastHitBodyPart"}) do
+                    if object.GetAttributeChangedSignal then
+                        hook(object:GetAttributeChangedSignal(attr),function()
+                            if model==LocalPlayer.Character then reportPart(object:GetAttribute(attr)) end
+                        end)
+                    end
+                end
+            end
+        end
+        hook(h.HealthChanged,function(value)
+            local before=old
+            old=value
+            if value>0 and dead then
+                dead=false
+                born,firstHit,lastHit,hits=os.clock(),nil,nil,0
+            end
+            if model==LocalPlayer.Character and value<before and before>0 then
+                local now=os.clock()
+                if not lastHit or now-lastHit>10 then firstHit,hits=now,0 end
+                lastHit,hits=now,hits+1
+            end
+            if model==LocalPlayer.Character and value<before and before>0 and pref.feed.enabled and pref.feed.damage then
+                flushHit()
+                local now=feedTime
+                pending.hp,pending.human=math.max(0,value),h
+                pending.source=attacker(h,model)
+                pending.side,pending.distance=direction(pending.source)
+                pending.amount,pending.time,pending.wait=before-math.max(0,value),now,0
+                if pending.nextTime and now-pending.nextTime<=0.18 then pending.part=pending.nextPart end
+                pending.nextTime,pending.nextPart=nil,nil
+            end
+            if value<=0 then death() end
+        end)
+    end
+    function view.unwatchHuman(h)
+        local list=watches[h]
+        if list then
+            for _,c in ipairs(list) do c:Disconnect() end
+            watches[h]=nil
+        end
+    end
+    function view.stopFeed()
+        for h in pairs(watches) do view.unwatchHuman(h) end
+    end
+end
+
 do
     local themes=element("Frame",settingsHost,"ThemesPanel",0,46,430,336)
-    local general=element("TextButton",settingsHost,"GeneralTab",0,0,211,32,surface,7)
-    local tab=element("TextButton",settingsHost,"ThemesTab",219,0,211,32,surface,7)
+    local general=element("TextButton",settingsHost,"GeneralTab",0,0,138,32,surface,7)
+    local tab=element("TextButton",settingsHost,"ThemesTab",146,0,138,32,surface,7)
+    local alerts=element("TextButton",settingsHost,"AlertsTab",292,0,138,32,surface,7)
+    alerts.Text="Alerts"
     general.Text,tab.Text="General","Themes"
     local choices={}
     local function switch(open)
         pref.listening=false
         pref.refresh()
-        settings.Visible,themes.Visible=not open,open
-        general.BackgroundColor3=open and surface or pref.tone[2]
-        general.TextColor3=open and muted or mint
-        tab.BackgroundColor3=open and pref.tone[2] or surface
-        tab.TextColor3=open and mint or muted
+        settings.Visible,themes.Visible,view.alerts.Visible=not open,open==true,open=="alerts"
+        for i,b in ipairs({general,tab,alerts}) do
+            local chosen=i==(open=="alerts" and 3 or open and 2 or 1)
+            b.BackgroundColor3=chosen and pref.tone[2] or surface
+            b.TextColor3=chosen and mint or muted
+        end
     end
+    listen(alerts,"Activated",function() switch("alerts") end)
     view.showThemes=switch
     listen(general,"Activated",function() switch(false) end)
     listen(tab,"Activated",function() switch(true) end)
@@ -1327,7 +1683,7 @@ do
         pref.theme,pref.tone=n,pref.schemes[n]
         mint,surface=pref.tone[1],pref.tone[17]
         local function recolour(item)
-            if item.Name=="ThemeSample" or item.Name=="SkyPreview" or item.Name=="Mannequin" or item.Name=="ColourPicker" then return end
+            if item.Name=="CombatFeed" or item.Name=="ThemeSample" or item.Name=="SkyPreview" or item.Name=="Mannequin" or item.Name=="ColourPicker" then return end
             local function replace(key)
                 local value=item[key]
                 if not value then return end
@@ -2310,11 +2666,12 @@ do
 end
 
 local function track(item)
-    if item:IsA("Humanoid") then tracked[item] = true end
+    if item:IsA("Humanoid") then tracked[item] = true view.watchHuman(item) end
 end
 listen(workspace, "DescendantAdded", track)
 listen(workspace, "DescendantRemoving", function(item)
     if tracked[item] then
+        view.unwatchHuman(item)
         tracked[item] = nil
         if item.Parent then remove(item.Parent) end
     end
@@ -2662,6 +3019,7 @@ end
 local appliedRevision = 0
 local previousMode
 local function render(dt)
+    view.tickFeed(dt)
     pref.elapsed=(pref.elapsed or 0)+dt
     if pref.elapsed>=0.6 and not drag then pref.elapsed=0 pref.save() end
     refreshSession(dt)
@@ -2802,6 +3160,7 @@ local stopped = false
 local function cleanup()
     if stopped then return end
     stopped = true
+    view.stopFeed()
     pref.restoreSky()
     pref.save()
     markLayer:Destroy()
