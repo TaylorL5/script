@@ -152,7 +152,7 @@ do
             if data.shape==2 or data.shape==3 or data.shape==4 then pref.shape=data.shape end
             if type(data.profiles)=="table" then pref.savedProfiles=data.profiles end
             if pref.valid(data.key) then pref.key=data.key end
-            pref.code,pref.rail=data.code,data.rail==true
+            pref.code=data.code
             if type(data.sky)=="string" and data.sky:match("^%x%x%x%x%x%x$") then
                 pref.sky=data.sky:upper()
                 Config.SkyTint=data.tint==true
@@ -193,7 +193,7 @@ do
         local extra={}
         for _,k in ipairs(attrs) do extra[k]=LocalPlayer:GetAttribute(k) end
         local ok,text=pcall(function()
-            return http:JSONEncode({version=3,feed=pref.feed,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),rail=pref.compact(),extra=extra,
+            return http:JSONEncode({version=3,feed=pref.feed,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),extra=extra,
                 sky=pref.sky,tint=Config.SkyTint,strength=Config.SkyStrength})
         end)
         if not ok then pref.status.Text="Autosave unavailable" return end
@@ -295,7 +295,6 @@ end
 local function rule(parent,x,y,w)
     element("Frame",parent,"Divider",x,y,w,1,dim)
 end
-local compact=false
 local content=element("Frame",menu,"Content",34,120,908,502,pref.tone[8],10)
 edge(content)
 local sidebar=element("Frame",menu,"Workspace",0,0,976,78,rgb(10,10,12),12)
@@ -305,11 +304,6 @@ local applyLayout
 local header=element("Frame",sidebar,"Drag",0,0,180,78)
 local heading=caption(header,"Visuals",24,11,153,28,20)
 local subtitle=label(header,brand,24,41,148,20,13,mint)
-local plaque=element("TextButton",sidebar,"Badge",673,15,48,48,nil)
-for i=1,2 do
-    local pane=element("Frame",plaque,"Column",12+(i-1)*14,14,10,20,muted,2)
-    if i==2 then pane.BackgroundTransparency=0.48 end
-end
 local strip=element("Frame",content,"Categories",8,7,892,50,surface,7)
 local search=element("TextBox",content,"Search",690,15,154,34,pref.tone[9],7)
 local lens=element("Frame",search,"Lens",13,11,11,11,nil,6)
@@ -410,6 +404,13 @@ local function navIcon(parent,index,shift,large)
         line(5,1,6,6,0,3,true) line(2,10,12,5,0,3,true)
     elseif index==10 then
         for _,y in ipairs({1,9}) do line(1,y,14,5,0,2,true) line(3,y+1.5,2,2) end
+    elseif index==7 and large then
+        line(2,2,12,12,0,6,true)
+        line(6,6,4,4,0,2)
+        for n=0,7 do
+            local r=math.rad(n*45)
+            line(7+7*math.cos(r),6+7*math.sin(r),2,4,n*45+90)
+        end
     elseif index==9 then
         line(1,1,14,14,0,7,true) line(5,1,6,14,0,4,true) line(1,7,14,1)
     elseif index==8 then
@@ -425,7 +426,7 @@ local function navIcon(parent,index,shift,large)
     end
     return function(color) for _,p in ipairs(parts) do p[1][p[2]]=color end end
 end
-local view={active=3,pairs={2,1,4,3,8,10,9,5,7,6},single=false,order={6,3,1,8,9},groups={}}
+local view={active=3,pairs={2,1,4,3,8,10,7,5,9,6},single=false,order={6,3,1,8,9,7},groups={}}
 view.profile=element("Frame",sidebar,"Profile",759,9,203,60)
 view.bar=element("Frame",content,"TabLine",16,54,100,3,pref.tone[3],2)
 view.bar.ZIndex=3
@@ -460,13 +461,12 @@ local function selectPage(index)
             view.bar.Position=UDim2.fromOffset(x+width/2-33,52)
             view.bar.Size=UDim2.fromOffset(66,3)
         end
-        local paired=not view.single and i==other
-        pages[i].Visible=active or paired
-        pages[i].Position=UDim2.fromOffset(not view.single and i~=first and 462 or 16,68)
+        pages[i].Visible=active
+        pages[i].Position=UDim2.fromOffset(16,68)
     end
     unload.Visible=pages[7].Visible
     if pages[8].Visible and refreshFriends then refreshFriends(1) end
-    if view.side and not view.arranging then
+    if applyLayout and not view.arranging then
         if view.narrow then view.sideOpen=false end
         applyLayout()
     end
@@ -484,16 +484,11 @@ for n,id in ipairs(view.order) do
     view.groups[id]=b
     navIcons[id]=navIcon(b,id,nil,true)
     local tip=element("TextLabel",b,"Tooltip",-51,53,150,27,rgb(29,29,34),6)
-    tip.Text,tip.TextSize,tip.Visible=titles[id].."  /  "..titles[view.pairs[id]],12,false
+    tip.Text,tip.TextSize,tip.Visible=id==view.pairs[id] and titles[id] or titles[id].."  /  "..titles[view.pairs[id]],12,false
     listen(b,"MouseEnter",function() tip.Visible=true end)
     listen(b,"MouseLeave",function() tip.Visible=false end)
     listen(b,"Activated",function() tip.Visible=false selectPage(id) end)
 end
-local function switchRail()
-    compact=not compact
-    if applyLayout then applyLayout() end
-end
-listen(plaque,"Activated",switchRail)
 local aimPage, targetPage, visualPage = pages[1], pages[2], pages[3]
 local stylePage, settings = pages[4], pages[7]
 unload.Parent = settings
@@ -526,7 +521,7 @@ do
         "home my player session fps ping account age walkspeed overview",
         "settings combat feed alert size damage dealt outgoing bullets hits armour taken hit kill death move themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "friends friend list ignore exclude bots",
-        "world sky color colour atmosphere tint intensity strength custom hex sunset dusk","server rejoin hop low population switch lobby"}
+        "world sky color colour atmosphere tint intensity strength custom hex picker","server rejoin hop low population switch lobby"}
     local results=element("Frame",content,"Results",671,51,228,50,rgb(8,8,9),8)
     view.results=results
     results.Visible,results.ZIndex,results.Active=false,20,true
@@ -826,14 +821,16 @@ local function layout()
     placeKeys()
     local barBottom=37
     view.arranging=true
-    local single=compact or size.X<730
+    local single=size.X<730
+    local wide=not single and (view.active==3 or view.active==4 or view.active==9)
+    view.wide=wide
     local narrow=size.X<685
     if narrow~=view.narrow then view.sideOpen=not narrow end
     view.narrow=narrow
     local menuWidth=single and 462 or 976
-    local offset=single and 446 or 0
+    local offset=wide and 0 or 446
     menu.Size=UDim2.fromOffset(menuWidth,622)
-    content.Position=UDim2.fromOffset(single and 0 or 34,120)
+    content.Position=UDim2.fromOffset(single and 0 or wide and 34 or 257,120)
     content.Size=UDim2.fromOffset(908-offset,502)
     sidebar.Size=UDim2.fromOffset(menuWidth,78)
     view.profile.Visible=not single
@@ -844,17 +841,19 @@ local function layout()
     for n,id in ipairs(view.order) do
         view.groups[id].Position=UDim2.fromOffset(single and 119+(n-1)*56 or 180+(n-1)*99,15)
     end
-    plaque.Position=UDim2.fromOffset(single and 403 or 675,15)
     search.Position=UDim2.fromOffset(690-offset,15)
     close.Position=UDim2.fromOffset(854-offset,15)
     view.results.Position=UDim2.fromOffset(616-offset,54)
     summary.Position=UDim2.fromOffset(699-offset,470)
-    summary.Visible=not single
+    summary.Visible=wide
     footer.Size=UDim2.fromOffset(876-offset,1)
-    if view.single~=single then
-        view.single=single
+    if view.single~=(not wide) then
+        view.single=not wide
         selectPage(view.active)
     end
+    pages[view.active].Size=UDim2.fromOffset(wide and 876 or 430,382)
+    if view.fitVisuals then view.fitVisuals(wide) end
+    if view.fitPickers then view.fitPickers(wide) end
     view.arranging=false
     local preview=view.side and (view.active==3 or view.active==4)
     local totalWidth=menuWidth
@@ -862,7 +861,7 @@ local function layout()
         view.side.Visible=preview and view.sideOpen or false
         view.previewButton.Visible=preview and not view.sideOpen or false
         viewHint.Visible=not (single and view.previewButton.Visible)
-        view.activeBadge.Visible=not single and not view.previewButton.Visible
+        view.activeBadge.Visible=wide and not view.previewButton.Visible
         view.previewButton.Position=UDim2.fromOffset(single and 130 or 388,465)
         if view.side.Visible and not narrow then totalWidth=single and 718 or 1198 end
         view.side.Position=UDim2.fromOffset(narrow and 111 or (single and 478 or 958),120)
@@ -955,6 +954,7 @@ local function toggle(page,y,text,key,name,x,change,rowHeight)
     end)
     table.insert(refreshers,paint)
     paint()
+    return row
 end
 
 local function slider(y, text, key, low, high, precision, format, parent, changed)
@@ -982,10 +982,15 @@ local function slider(y, text, key, low, high, precision, format, parent, change
             local t = math.clamp((pos.X-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X), 0, 1)
             Config[key] = math.floor((low + t*(high-low))*precision + 0.5)/precision
             paint()
+            if key=="FovRadius" and view.refreshRadius then view.refreshRadius() end
             if changed then changed() end
         end
     end)
     table.insert(refreshers, paint)
+    if key=="FovRadius" then
+        local previous=view.refreshRadius
+        view.refreshRadius=function() if previous then previous() end paint() end
+    end
     paint()
 end
 
@@ -1023,69 +1028,43 @@ do
         atmosphere.Density=original.Density+(0.39-original.Density)*t
         atmosphere.Haze=original.Haze+(2.1-original.Haze)*t
     end
-    section(page,"ATMOSPHERE",0)
-    local controls=group(page,"SkyControls",26,108)
-    toggle(controls,0,"Sky tint","SkyTint","EnableSky",nil,tint)
-    rule(controls,16,48,398)
-    slider(50,"Intensity","SkyStrength",0,100,1,"%.0f%%",controls,tint)
-    section(page,"SKY PRESETS",147)
-    local colours={{"Glacier","72BCFF"},{"Lagoon","43E3CB"},{"Dusk","9980FF"},
-        {"Rose","FF8DC6"},{"Sunset","FF985F"},{"Midnight","33478D"}}
-    local chips,checks={},{}
-    section(page,"CUSTOM COLOUR",274)
-    local box=element("TextBox",page,"SkyHex",0,300,206,43,surface,9)
-    box.Font,box.TextSize=Enum.Font.BuilderSansMedium,15
-    box.ClearTextOnFocus=false
-    box.TextColor3,box.PlaceholderText=ink,"#RRGGBB"
-    edge(box)
-    local preview=element("Frame",box,"SkyPreview",13,12,19,19,ink,6)
-    local apply=element("TextButton",page,"SkyApply",216,300,102,43,mint,9)
-    apply.Text,apply.TextColor3="Apply",panel
-    local reset=element("TextButton",page,"SkyReset",328,300,102,43,surface,9)
-    reset.Text="Reset"
-    local hint=label(page,"",1,352,429,24,13,muted)
+    local controls=group(page,"SkyControls",0,155)
+    section(controls,"ATMOSPHERE",10)
+    toggle(controls,39,"Sky tint","SkyTint","EnableSky",nil,tint)
+    rule(controls,18,88,394)
+    slider(92,"Intensity","SkyStrength",0,100,1,"%.0f%%",controls,tint)
+    local sky=group(page,"SkyColour",169,213)
+    section(sky,"SKY COLOUR",10)
+    local edit=element("TextButton",sky,"EditSky",16,46,398,71,pref.tone[10],9)
+    local swatch=element("Frame",edit,"SkyPreview",13,13,45,45,ink,7)
+    caption(edit,"Custom colour",73,11,257,24,15)
+    local value=label(edit,"",73,35,257,23,13,muted)
+    caption(edit,"›",372,0,24,71,20).TextColor3=mint
+    local reset=element("TextButton",sky,"SkyReset",16,139,398,48,pref.tone[10],8)
+    reset.Text="Restore original sky"
     local function paint()
-        box.Text="#"..pref.sky
-        preview.BackgroundColor3=Color3.fromHex(pref.sky)
-        for i,b in ipairs(chips) do
-            local active=pref.sky==colours[i][2]
-            b.Text="      "..colours[i][1]
-            checks[i].Visible=active
-            b.TextColor3=active and mint or ink
-            b.BackgroundColor3=active and pref.tone[2] or surface
-        end
-        hint.TextColor3=muted
-        hint.Text="Reset restores the original sky."
+        value.Text="#"..pref.sky
+        swatch.BackgroundColor3=Color3.fromHex(pref.sky)
     end
-    local function choose(hex)
-        pref.sky=hex
-        Config.SkyTint=hex~=nil
-        if not hex then pref.sky="72BCFF" end
-        if not hex or Config.SkyStrength==0 then Config.SkyStrength=65 end
+    local function change(colour)
+        pref.sky=colour:ToHex():upper()
+        Config.SkyTint=true
+        if Config.SkyStrength==0 then Config.SkyStrength=65 end
         for _,refresh in ipairs(refreshers) do refresh() end
         paint()
         tint()
+    end
+    view.sky={edit=edit,change=change,paint=paint,tint=tint}
+    listen(reset,"Activated",function()
+        Config.SkyTint=false
+        Config.SkyStrength=65
+        pref.sky="72BCFF"
+        for _,refresh in ipairs(refreshers) do refresh() end
+        paint()
+        tint()
+        if view.sky.sync then view.sky.sync() end
         pref.save()
-    end
-    for i,pair in ipairs(colours) do
-        local b=element("TextButton",page,"Sky"..pair[1],((i-1)%3)*146,
-            173+math.floor((i-1)/3)*47,138,40,surface,9)
-        b.TextSize=13
-        checks[i]=element("Frame",b,"Check",122,17,6,6,mint,3)
-        element("Frame",b,"Sample",11,11,18,18,Color3.fromHex(pair[2]),6)
-        b.TextXAlignment=Enum.TextXAlignment.Center
-        chips[i]=b
-        listen(b,"Activated",function() choose(pair[2]) end)
-    end
-    local function submit()
-        local hex=box.Text:match("^%s*#?(%x%x%x%x%x%x)%s*$")
-        if hex then choose(hex:upper()) else
-            hint.Text,hint.TextColor3="Enter six hex digits, like #72BCFF.",rgb(255,148,143)
-        end
-    end
-    listen(box,"FocusLost",function(enter) if enter then submit() end end)
-    listen(apply,"Activated",submit)
-    listen(reset,"Activated",function() choose(nil) end)
+    end)
     paint()
     tint()
 end
@@ -1237,13 +1216,33 @@ do
     table.insert(refreshers,paint)
     paint()
 end
+local fovPanel=group(visualPage,"FieldSize",187,195)
+section(fovPanel,"FIELD OF VIEW",12)
+slider(49,"FOV radius","FovRadius",30,400,1,"%.0f px",fovPanel)
+rule(fovPanel,18,114,394)
+label(fovPanel,"The radius sets the size of the selected shape.",20,128,392,36,13,muted)
 local layers=group(visualPage,"Layers",180,202)
 section(layers,"OVERLAYS",9)
-toggle(layers,35,"Boxes","ShowBoxESP","TglBox",nil,nil,32)
-toggle(layers,67,"3D boxes","Box3D","Tgl3D",nil,nil,32)
-toggle(layers,99,"Names","ShowName","TglName",nil,nil,32)
-toggle(layers,131,"Health + armour","ShowHealthBar","TglHealth",nil,nil,32)
-toggle(layers,163,"Skeletons","Skeleton","TglSkeleton",nil,nil,32)
+do
+    local rows={
+        toggle(layers,35,"Boxes","ShowBoxESP","TglBox",nil,nil,32),
+        toggle(layers,67,"3D boxes","Box3D","Tgl3D",nil,nil,32),
+        toggle(layers,99,"Names","ShowName","TglName",nil,nil,32),
+        toggle(layers,131,"Health + armour","ShowHealthBar","TglHealth",nil,nil,32),
+        toggle(layers,163,"Skeletons","Skeleton","TglSkeleton",nil,nil,32),
+    }
+    local dividers={}
+    for n=1,4 do dividers[n]=element("Frame",layers,"Line",20,43+n*64,390,1,dim) end
+    function view.fitVisuals(wide)
+        fovPanel.Visible=wide
+        layers.Position=UDim2.fromOffset(wide and 446 or 0,wide and 0 or 180)
+        layers.Size=UDim2.fromOffset(430,wide and 382 or 202)
+        for n,row in ipairs(rows) do
+            row.Position=UDim2.fromOffset(0,wide and 59+(n-1)*64 or 35+(n-1)*32)
+            if dividers[n] then dividers[n].Visible=wide end
+        end
+    end
+end
 local glowPanel=group(stylePage,"GlowOptions",0,166)
 section(glowPanel,"GLOW",9)
 toggle(glowPanel,37,"Character glow","Glow","TglGlow",nil,nil,40)
@@ -1648,6 +1647,15 @@ do
         if not valid(hp) or (armor~=nil and not valid(armor)) then return end
         receivers[h](count,amount,hp,armor)
     end)
+    -- Allow attribution to replicate after the health/death signals.
+    local awaiting={}
+    local feedTick=view.tickFeed
+    view.tickFeed=function(dt)
+        feedTick(dt)
+        if dt>0 then
+            for h,check in pairs(awaiting) do check() end
+        end
+    end
     function view.watchHuman(h)
         if watches[h] or not h.Parent then return end
         local model=h.Parent
@@ -1708,9 +1716,27 @@ do
             end
             view.tickFeed(0)
         end
+        local awarded=dead
+        local function awardKill()
+            if awarded then return end
+            awarded=true
+            awaiting[h]=nil
+            local side,dist=direction(model)
+            confirmedKill=send("kill","Kill confirmed",who(Players:GetPlayerFromCharacter(model) or model),bearing(side,dist,"Eliminated"))
+            if confirmedKill and burst and burst.hp==0 and burst.item and burst.item~=confirmedKill and feedTime-burst.time<1.1 then
+                confirmedKill.detail,confirmedKill.meta=burst.item.detail,burst.item.meta
+                for i,v in ipairs(queue) do if v==burst.item then table.remove(queue,i) break end end
+                burst.item=confirmedKill
+                view.tickFeed(0)
+            end
+        end
         receivers[h]=function(count,amount,hp,armor)
             if model==LocalPlayer.Character then return end
-            if not exact then removeBurst() exact=true end
+            if not exact then
+                if burst and burst.item==confirmedKill then burst=nil else removeBurst() end
+                exact=true
+            end
+            if hp==0 then awardKill() end
             if armor==nil then armor=armour() end
             recordHit(count,amount,hp,armor,"bullet")
         end
@@ -1755,15 +1781,18 @@ do
                     meta=meta.."  ·  "..(hits==1 and elapsed<0.05 and "1 hit" or "Fight "..duration(elapsed))
                 end
                 send("death","You died",detail,meta)
-            elseif source==LocalPlayer then
-                local side,dist=direction(model)
-                confirmedKill=send("kill","Kill confirmed",who(Players:GetPlayerFromCharacter(model) or model),bearing(side,dist,"Eliminated"))
-                if exact and confirmedKill and burst and burst.hp==0 and burst.item and feedTime-burst.time<0.18 then
-                    confirmedKill.detail,confirmedKill.meta=burst.item.detail,burst.item.meta
-                    for i,v in ipairs(queue) do if v==burst.item then table.remove(queue,i) break end end
-                    burst.item=confirmedKill
-                    view.tickFeed(0)
+            elseif not awarded then
+                local deadline=feedTime+1
+                local function check()
+                    local current=attacker(h,model)
+                    if current==LocalPlayer or (not current and credited(h,model)) then
+                        awardKill()
+                    elseif current or feedTime>=deadline then
+                        awaiting[h]=nil
+                    end
                 end
+                awaiting[h]=check
+                check()
             end
         end
         hook(h.Died,death)
@@ -1784,6 +1813,8 @@ do
             old=value
             if value>0 and dead then
                 dead=false
+                awarded=false
+                awaiting[h]=nil
                 confirmedKill=nil
                 burst=nil
                 born,firstHit,lastHit,hits=os.clock(),nil,nil,0
@@ -1808,6 +1839,7 @@ do
         end)
     end
     function view.unwatchHuman(h)
+        if awaiting[h] then awaiting[h]() awaiting[h]=nil end
         receivers[h]=nil
         local list=watches[h]
         if list then
@@ -1855,7 +1887,7 @@ do
         pref.theme,pref.tone=n,pref.schemes[n]
         mint,surface=pref.tone[1],pref.tone[17]
         local function recolour(item)
-            if item.Name=="CombatFeed" or item.Name=="ThemeSample" or item.Name=="SkyPreview" or item.Name=="Mannequin" or item.Name=="ColourPicker" then return end
+            if item.Name=="SkyPicker" or item.Name=="CombatFeed" or item.Name=="ThemeSample" or item.Name=="SkyPreview" or item.Name=="Mannequin" or item.Name=="ColourPicker" then return end
             local function replace(key)
                 local value=item[key]
                 if not value then return end
@@ -2023,9 +2055,9 @@ do
     listen(view.shield,"Activated",flipPreview)
     layout()
     local card=element("Frame",view.side,"PlayerPreview",16,68,208,382,surface,10)
-    label(view.side,"Sample player",0,461,240,32,12,muted).TextXAlignment=Enum.TextXAlignment.Center
+    label(view.side,"Drag to rotate",18,461,130,30,13,muted)
     edge(card)
-    local title=caption(card,"R6",0,9,208,18,13)
+    local title=caption(card,"Bacon",0,9,208,18,13)
     title.TextXAlignment=Enum.TextXAlignment.Center
     element("Frame",card,"SectionLine",83,28,42,2,pref.tone[4],1)
     local vp=element("ViewportFrame",card,"Mannequin",8,68,192,240)
@@ -2060,6 +2092,51 @@ do
         p.Parent=rig
         pieces[i]=p
     end
+    -- Block avatar with swept hair, an open jacket and blue tee. Front faces +Z.
+    local skin,jacket,jeans=rgb(247,207,164),rgb(27,30,38),rgb(55,69,90)
+    local baseColours={skin,jacket,jacket,jacket,jeans,jeans}
+    local function accessory(key,x,y,z,w,h,d,colour,roll,round,pitch)
+        local p=Instance.new("Part")
+        p.Name,p.Anchored,p.CanCollide=key,true,false
+        p.Material=Enum.Material.SmoothPlastic
+        p.Size=Vector3.new(w,h,d)
+        p.CFrame=CFrame.new(x,y,z)*CFrame.Angles(math.rad(pitch or 0),0,math.rad(roll or 0))
+        if round then
+            local mesh=Instance.new("SpecialMesh")
+            mesh.MeshType=Enum.MeshType.Sphere
+            mesh.Parent=p
+        end
+        p.Parent=rig
+        pieces[#pieces+1]=p
+        baseColours[#pieces]=colour
+    end
+    local brown=rgb(99,43,19)
+    accessory("Hair",0,2.42,-0.09,1.6,0.88,1.58,brown,0,true)
+    accessory("Back",0,2.05,-0.5,1.53,1.2,0.68,brown,0,true)
+    for _,sign in ipairs({-1,1}) do
+        accessory("Temple",sign*0.62,2.22,0,0.36,0.95,1.12,rgb(118,51,22),-sign*9,true)
+        accessory("Eye",sign*0.215,2.03,0.63,0.074,0.145,0.065,rgb(28,20,19),0,true)
+        accessory("Hand",sign*1.5,-0.30,0,0.96,0.39,1.0,skin)
+        accessory("Cuff",sign*1.5,-0.06,0,0.99,0.11,1.03,rgb(69,73,80))
+        accessory("Shoe",sign*0.5,-2.32,0.045,0.98,0.32,1.1,rgb(24,27,33))
+        accessory("Sole",sign*0.5,-2.46,0.045,0.99,0.08,1.12,rgb(202,207,216))
+        accessory("Collar",sign*0.43,1.17,0.56,0.23,0.78,0.10,rgb(55,61,70),-sign*23)
+        accessory("Zip",sign*0.31,0.22,0.544,0.045,1.32,0.048,rgb(137,144,157))
+        accessory("Pocket",sign*0.69,0.07,0.516,0.38,0.06,0.045,rgb(76,80,87),sign*14)
+    end
+    for i=-3,3 do
+        local x=i*0.063
+        accessory("Smile",x,1.78+2.3*x*x,0.628,0.081,0.038,0.04,rgb(37,23,20),math.deg(math.atan(4.6*x)))
+    end
+    accessory("Tee",0,0.5,0.515,0.62,1.94,0.04,rgb(36,146,208))
+    accessory("Neck",0,1.46,0.52,0.52,0.29,0.085,skin,0,true)
+    for i=-3,3 do
+        local x=i*0.193
+        local y=2.57-0.35*x*x
+        accessory("Sweep",x,y,0.19,0.41,0.61,1.2,rgb(129+9*(i%3),55+7*(i%3),24),-18,true,13)
+        accessory("Fringe",x+0.04,y-0.19,0.57,0.31,0.59,0.41,rgb(152+10*(i%3),66+5*(i%3),28),-34,true,12)
+        accessory("Highlight",x+0.026,y+0.017,0.708,0.089,0.36,0.11,rgb(204,113,56),-35,true,15)
+    end
     local name=caption(card,"Player",0,40,208,22,14)
     name.TextXAlignment=Enum.TextXAlignment.Center
     local frame=element("Frame",card,"SampleBox",20,82,168,212)
@@ -2083,12 +2160,45 @@ do
         {-20,19,40,2},{-21,19,2,77},{19,19,2,77}}) do
         table.insert(lines,element("Frame",bones,"Bone",d[1],d[2],d[3],d[4],ink,1))
     end
+    local yaw=0
+    local function rotate(angle)
+        yaw=angle%(2*math.pi)
+        local c,s=math.cos(yaw),math.sin(yaw)
+        local radius=17.6
+        camera.CFrame=CFrame.lookAt(Vector3.new(radius*s,0.19,radius*c),Vector3.new(0,0.19,0))
+        local function project(x,y)
+            local k=120/(math.tan(math.rad(11))*(radius-x*s))
+            return x*c*k,(0.19-y)*k
+        end
+        for i,d in ipairs({{0,2,0,-0.5},{-1.5,1,1.5,1},{-1.5,1,-1.5,-0.4},{1.5,1,1.5,-0.4},
+            {-0.5,-0.5,0.5,-0.5},{-0.5,-0.5,-0.5,-2.4},{0.5,-0.5,0.5,-2.4}}) do
+            local x,y=project(d[1],d[2])
+            local u,v=project(d[3],d[4])
+            local length=math.sqrt((u-x)^2+(v-y)^2)
+            lines[i].Position=UDim2.fromOffset((x+u-length)/2,(y+v)/2-1)
+            lines[i].Size=UDim2.fromOffset(length,2)
+            lines[i].Rotation=math.deg(math.atan2(v-y,u-x))
+        end
+    end
+    local spin=element("Frame",card,"RotatePlayer",8,68,192,240)
+    spin.Active=true
+    spin.ZIndex=3
+    draggable(spin,function(origin)
+        local start=yaw
+        return function(pos)
+            rotate(start-(pos.X-origin.X)*math.pi*2/math.max(1,spin.AbsoluteSize.X))
+        end
+    end)
+    local reset=element("TextButton",view.side,"ResetView",151,461,72,30,surface,7)
+    reset.Text,reset.TextSize="Reset",12
+    listen(reset,"Activated",function() rotate(0) end)
+    rotate(0)
     rule(card,14,318,180)
     local custom=element("TextButton",card,"PreviewColour",13,332,182,36,pref.tone[10],7)
     local chip=element("Frame",custom,"Sample",11,10,16,16,ink,4)
     local value=caption(custom,"",36,0,114,36,13)
     caption(custom,"›",160,0,18,36,18).TextColor3=mint
-    listen(custom,"Activated",function() if view.single then selectPage(4) end view.openPicker() end)
+    listen(custom,"Activated",function() if view.active~=4 then selectPage(4) end view.openPicker() end)
     local function paint()
         local on=Config.EspEnabled
         local colour=palette[selected][2]
@@ -2111,8 +2221,8 @@ do
         bones.Visible=on and Config.Skeleton
         for _,line in ipairs(lines) do line.BackgroundColor3=Config.MatchSkeleton and colour or ink end
         for i,p in ipairs(pieces) do
-            local base=i==2 and rgb(162,165,174) or i>=5 and rgb(125,129,142) or rgb(213,215,221)
-            p.Color=on and Config.Glow and base:Lerp(colour,0.58) or base
+            local base=baseColours[i]
+            p.Color=on and Config.Glow and base:Lerp(colour,0.32) or base
         end
     end
     view.paintSample=paint
@@ -2120,21 +2230,23 @@ do
 end
 
 do
-    local row=element("TextButton",glowPanel,"GlowColours",15,76,400,37,rgb(22,22,26),7)
-    local swatch=element("Frame",row,"Sample",12,9,19,19,ink,5)
-    label(row,"Glow colour",42,0,135,37,14,ink)
-    local text=caption(row,"",189,0,170,37,13)
+    local row=element("TextButton",glowPanel,"GlowColours",15,87,400,57,rgb(22,22,26),7)
+    local swatch=element("Frame",row,"Sample",12,12,33,33,ink,5)
+    label(row,"Glow colour",57,0,135,57,14,ink)
+    local text=caption(row,"",189,0,170,57,13)
     text.TextXAlignment=Enum.TextXAlignment.Right
-    caption(row,"›",376,0,20,37,20).TextColor3=mint
-    local dots={}
-    local picker=group(stylePage,"ColourPicker",0,382)
+    caption(row,"›",376,0,20,57,20).TextColor3=mint
+    local function makePicker(sky)
+    local page=sky and pages[9] or stylePage
+    local picker=group(page,sky and "SkyPicker" or "ColourPicker",0,382)
+    picker.ZIndex=4
     picker.Visible=false
     picker.Active=true
-    local head=caption(picker,"Colour picker",18,8,250,29,16)
-    local closePicker=element("TextButton",picker,"DoneColour",337,9,76,28,mint,6)
-    view.themePicker=function() closePicker.BackgroundColor3=mint picker.BackgroundColor3=surface end
+    local head=caption(picker,sky and "Sky colour" or "Glow colour",18,8,250,29,16)
+    local closePicker=element("TextButton",picker,sky and "DoneSky" or "DoneColour",337,9,76,28,mint,6)
+
     closePicker.Text,closePicker.TextColor3="Done",panel
-    local square=element("Frame",picker,"SaturationValue",18,49,268,268,ink,5)
+    local square=element("Frame",picker,sky and "SkySV" or "SaturationValue",18,49,268,268,ink,5)
     local shade=element("Frame",square,"Value",0,0,268,268,panel,5)
     local fade=Instance.new("UIGradient")
     fade.Rotation=90
@@ -2142,7 +2254,7 @@ do
     fade.Parent=shade
     local sat=Instance.new("UIGradient")
     sat.Parent=square
-    local hue=element("Frame",picker,"Hue",301,49,28,268,Color3.new(1,1,1),4)
+    local hue=element("Frame",picker,sky and "SkyHue" or "Hue",301,49,28,268,Color3.new(1,1,1),4)
     local rainbow=Instance.new("UIGradient")
     local keys={}
     for i=0,6 do keys[i+1]=ColorSequenceKeypoint.new(i/6,Color3.fromHSV(i/6,1,1)) end
@@ -2152,25 +2264,22 @@ do
     ring.Thickness,ring.Color,ring.Parent=2,ink,cursor
     local marker=element("Frame",hue,"HueMarker",-5,0,38,4,ink,2)
     edge(marker)
-    local live=element("Frame",picker,"CurrentColour",345,49,67,74,ink,6)
-    local prior=element("TextButton",picker,"PriorColour",345,161,67,74,ink,6)
+    local live=element("Frame",picker,sky and "CurrentSky" or "CurrentColour",345,49,67,74,ink,6)
+    local prior=element("TextButton",picker,sky and "PriorSky" or "PriorColour",345,161,67,74,ink,6)
     label(picker,"Current",345,124,74,22,12,muted)
     label(picker,"Restore",345,236,74,22,12,muted)
-    local hex=element("TextBox",picker,"GlowHex",18,331,147,36,pref.tone[11],6)
+    local hex=element("TextBox",picker,sky and "SkyHex" or "GlowHex",18,331,147,36,pref.tone[11],6)
     hex.TextColor3,hex.Font,hex.TextSize=ink,Enum.Font.BuilderSansMedium,15
     hex.ClearTextOnFocus=false
-    local apply=element("TextButton",picker,"ApplyGlowHex",173,331,70,36,rgb(36,35,47),6)
+    local apply=element("TextButton",picker,sky and "SkyApply" or "ApplyGlowHex",173,331,70,36,rgb(36,35,47),6)
     apply.Text="Apply"
     local hint=label(picker,"",251,331,161,36,12,muted)
     hint.TextXAlignment=Enum.TextXAlignment.Right
-    local h,s,v,oldIndex,oldColour
-    function view.refreshTint()
-        local colour=palette[selected][2]
+    local h,s,v,oldIndex,oldColour,oldOn,oldStrength
+    local function read() return sky and Color3.fromHex(pref.sky) or palette[selected][2] end
+    local function update()
+        local colour=read()
         local code="#"..colour:ToHex():upper()
-        text.Text=palette[selected][1].."   "..code
-        swatch.BackgroundColor3=colour
-        for i,b in ipairs(dots) do b.Text=i==selected and "✓" or "" end
-        view.paintSample()
         if picker.Visible then
             live.BackgroundColor3=colour
             hex.Text=code
@@ -2182,32 +2291,49 @@ do
             marker.Position=UDim2.fromOffset(-5,268*h-2)
         end
     end
-    function view.openPicker()
-        if picker.Visible then return end
-        oldIndex,oldColour=selected,palette[selected][2]
-        prior.BackgroundColor3=oldColour
-        h,s,v=oldColour:ToHSV()
-        glowPanel.Visible,linePanel.Visible,picker.Visible=false,false,true
-        view.refreshTint()
+    local function sync()
+        h,s,v=read():ToHSV()
+        update()
     end
-    function view.dismissPicker()
+    local function start()
+        oldIndex,oldColour=selected,read()
+        oldOn,oldStrength=Config.SkyTint,Config.SkyStrength
+        prior.BackgroundColor3=oldColour
+        sync()
+    end
+    local function open()
+        if view.active~=(sky and 9 or 4) then selectPage(sky and 9 or 4) end
+        picker.Visible=true
+        start()
+    end
+    local function finish()
         if not picker.Visible then return end
-        glowPanel.Visible,linePanel.Visible,picker.Visible=true,true,false
+        picker.Visible=view.wide and page.Visible
         drag=nil
         pref.save()
     end
-    listen(closePicker,"Activated",view.dismissPicker)
-    listen(row,"Activated",view.openPicker)
+    local function change(colour)
+        if sky then view.sky.change(colour) else chooseColor(10,colour) end
+        update()
+    end
+    listen(closePicker,"Activated",finish)
+    listen(sky and view.sky.edit or row,"Activated",open)
     listen(prior,"Activated",function()
-        h,s,v=oldColour:ToHSV()
-        chooseColor(oldIndex,oldIndex==10 and oldColour or nil)
+        if sky then
+            pref.sky=oldColour:ToHex():upper()
+            Config.SkyTint,Config.SkyStrength=oldOn,oldStrength
+            view.sky.paint()
+            view.sky.tint()
+            for _,refresh in ipairs(refreshers) do refresh() end
+        else chooseColor(oldIndex,oldIndex==10 and oldColour or nil) end
+        sync()
     end)
     local function parseHex()
         local digits=hex.Text:match("^%s*#?(%x%x%x%x%x%x)%s*$")
         if not digits then hint.Text="Use six hex digits" hint.TextColor3=danger return end
         local colour=Color3.fromHex(digits)
         h,s,v=colour:ToHSV()
-        chooseColor(10,colour)
+        change(colour)
     end
     listen(hex,"FocusLost",function(enter) if enter then parseHex() end end)
     listen(apply,"Activated",parseHex)
@@ -2221,20 +2347,42 @@ do
                     s=math.clamp((pos.X-area.AbsolutePosition.X)/math.max(1,size.X),0,1)
                     v=1-y
                 end
-                chooseColor(10,Color3.fromHSV(h,s,v))
+                change(Color3.fromHSV(h,s,v))
             end
         end)
     end
     bind(square,false)
     bind(hue,true)
-    for i=1,9 do
-        local b=element("TextButton",glowPanel,"Tint"..i,21+(i-1)*45,122,28,28,palette[i][2],6)
-        b.TextColor3=(i==6 or i==7) and ink or panel
-        b.Font=Enum.Font.BuilderSansBold
-        dots[i]=b
-        listen(b,"Activated",function() chooseColor(i) end)
+    local function fit(wide)
+        if not wide and not closePicker.Visible then picker.Visible=false end
+        picker.Position=UDim2.fromOffset(wide and 446 or 0,0)
+        closePicker.Visible=not wide
+        if wide and page.Visible then
+            if not picker.Visible then picker.Visible=true start() end
+        elseif not page.Visible then picker.Visible=false end
     end
+    start()
+    return {open=open,sync=sync,fit=fit,close=finish,theme=function()
+        closePicker.BackgroundColor3=mint
+        picker.BackgroundColor3=surface
+        hex.BackgroundColor3=pref.tone[11]
+    end}
+    end
+    local glow=makePicker(false)
+    local sky=makePicker(true)
+    view.sky.sync=sky.sync
+    view.openPicker=glow.open
+    function view.refreshTint()
+        local colour=palette[selected][2]
+        text.Text="#"..colour:ToHex():upper()
+        swatch.BackgroundColor3=colour
+        view.paintSample()
+    end
+    function view.fitPickers(wide) glow.fit(wide) sky.fit(wide) end
+    function view.dismissPicker() glow.close() sky.close() end
+    function view.themePicker() glow.theme() sky.theme() end
     view.refreshTint()
+    layout()
 end
 
 -- Configs are plain data. Codes accept only a version and bounded integers.
@@ -2416,8 +2564,6 @@ do
         end
     end
     if apply(pref.code) then feedback.Text="Restored your last settings." end
-    if pref.rail and not compact then switchRail() end
-    pref.compact=function() return compact end
     pref.snapshot=snapshot
     saveProfiles()
     listen(save,"Activated",function()
