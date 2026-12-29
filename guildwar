@@ -114,7 +114,8 @@ end
 
 local brand = "Ts HUB"
 local function launch()
-local pref = {key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
+Config.SkyTint,Config.SkyStrength=false,65
+local pref = {sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
 function pref.title()
     return (pref.key:gsub("(%l)(%u)", "%1 %2"))
 end
@@ -144,6 +145,11 @@ do
         if ok and type(data)=="table" and data.version==3 and type(data.extra)=="table" then
             if pref.valid(data.key) then pref.key=data.key end
             pref.code,pref.rail=data.code,data.rail==true
+            if type(data.sky)=="string" and data.sky:match("^%x%x%x%x%x%x$") then
+                pref.sky=data.sky:upper()
+                Config.SkyTint=data.tint==true
+                Config.SkyStrength=math.clamp(tonumber(data.strength) or 65,0,100)
+            end
             for _,k in ipairs(attrs) do
                 local v=data.extra[k]
                 if type(v)=="boolean" or (type(v)=="number" and v>=0 and v<=800)
@@ -180,7 +186,8 @@ do
             extra[k]=Config[k]
         end
         local ok,text=pcall(function()
-            return http:JSONEncode({version=3,key=pref.key,code=pref.snapshot(),rail=pref.compact(),extra=extra})
+            return http:JSONEncode({version=3,key=pref.key,code=pref.snapshot(),rail=pref.compact(),extra=extra,
+                sky=pref.sky,tint=Config.SkyTint,strength=Config.SkyStrength})
         end)
         if not ok then pref.status.Text="Autosave unavailable" return end
         if text==last then return end
@@ -302,7 +309,7 @@ local function wide(item)
     return item
 end
 wide(element("Frame",sidebar,"Bar",16,69,141,1,dim))
-for _,line in ipairs({{"WORKSPACE",78},{"EFFECTS",237},{"MANAGE",393}}) do
+for _,line in ipairs({{"WORKSPACE",74},{"EFFECTS",216},{"MANAGE",388}}) do
     wide(caption(sidebar,line[1],19,line[2],135,17,10)).TextColor3 = rgb(137,148,145)
 end
 local header = element("Frame",content,"Drag",175,0,215,72)
@@ -390,9 +397,9 @@ local function disarm()
     unload.BackgroundColor3 = rgb(43,18,24)
 end
 disarm()
-local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers","Sounds","Friends"}
+local titles = {"Aim","Target","Visuals","Style","Configs","Home","Settings","Tracers","Sounds","Friends","World"}
 local descriptions = {"Camera and aim settings","Choose an aim point","Player and bot overlays",
-    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects","Sound effects and volume","Exclude players and bots"}
+    "Colours and appearance","Presets and saved settings","Player and session overview","Display and shortcuts","Local shot effects","Sound effects and volume","Exclude players and bots","Sky colour and atmosphere"}
 local indicators,navNames,navIcons = {},{},{}
 local refreshFriends,hideSearch
 -- Small line icons drawn at native resolution, without external assets.
@@ -416,6 +423,8 @@ local function navIcon(parent,index,shift)
         line(2,2,12,12,0,6,true) line(7,0,2,5) line(7,11,2,5) line(0,7,5,2) line(11,7,5,2)
     elseif index==2 then
         line(5,1,6,6,0,3,true) line(2,10,12,5,0,3,true)
+    elseif index==11 then
+        line(1,1,14,14,0,7,true) line(5,1,6,14,0,4,true) line(1,7,14,1)
     elseif index==10 then
         line(1,2,5,5,0,3) line(8,2,5,5,0,3) line(0,9,7,5,0,3) line(8,9,7,5,0,3)
     elseif index==3 then
@@ -449,13 +458,13 @@ local function selectPage(index)
 end
 for i,title in ipairs(titles) do
     local key = i == 3 and "Visual" or title
-    local y = ({132,165,256,289,414,99,447,322,355,198})[i]
-    local button = element("TextButton",sidebar,key.."Tab",10,y,153,31,surface,7)
+    local y = ({124,154,236,266,409,94,439,326,356,184,296})[i]
+    local button = element("TextButton",sidebar,key.."Tab",10,y,153,28,surface,7)
     button.AutoButtonColor=false
-    navNames[i]=label(button,title,40,0,110,32,14,muted)
+    navNames[i]=label(button,title,40,0,110,28,14,muted)
     navNames[i].Font=Enum.Font.BuilderSansMedium
-    navIcons[i]=navIcon(button,i)
-    indicators[i] = element("Frame",button,"Active",0,8,3,16,mint,2)
+    navIcons[i]=navIcon(button,i,-2)
+    indicators[i] = element("Frame",button,"Active",0,6,3,16,mint,2)
     tabs[i] = button
     pages[i] = element("Frame",content,key.."Page",194,85,430,382)
     listen(button,"MouseEnter",function()
@@ -474,7 +483,7 @@ local function switchRail()
     content.Position=UDim2.fromOffset(compact and -110 or 0,0)
     menu.Size=UDim2.fromOffset(compact and 534 or 644,522)
     for i,button in ipairs(tabs) do
-        button.Size=UDim2.fromOffset(compact and 44 or 153,31)
+        button.Size=UDim2.fromOffset(compact and 44 or 153,28)
         navNames[i].Visible=not compact
     end
     if applyLayout then applyLayout() end
@@ -507,7 +516,8 @@ do
         "home my player session fps ping account age walkspeed overview",
         "settings menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "bullet tracers tracer colors colours custom hex shot effects fade duration",
-        "sounds audio hit elimination kill death bullet sounds volume preview","friends friend list ignore exclude bots"}
+        "sounds audio hit elimination kill death bullet sounds volume preview","friends friend list ignore exclude bots",
+        "world sky color colour atmosphere tint intensity strength custom hex sunset dusk"}
     local results=element("Frame",content,"Results",346,59,228,50,rgb(8,8,9),11)
     results.Visible,results.ZIndex,results.Active=false,20,true
     edge(results)
@@ -532,7 +542,7 @@ do
         matches={}
         results.Visible=q~=""
         if q=="" then return end
-        for _,idx in ipairs({6,1,2,10,3,4,8,9,5,7}) do
+        for _,idx in ipairs({6,1,2,10,3,4,11,8,9,5,7}) do
             if titles[idx]:lower():find(q,1,true) then table.insert(matches,idx) end
         end
         for idx,words in ipairs(terms) do
@@ -874,7 +884,7 @@ local function toggle(page,y,text,key,name,x,change)
     paint()
 end
 
-local function slider(y, text, key, low, high, precision, format, parent)
+local function slider(y, text, key, low, high, precision, format, parent, changed)
     local row = element("Frame", parent or aimPage, key .. "Container", 0, y, 430, 58, nil, 9)
     label(row, text, 16, 4, 240, 24, 14, ink).Font = Enum.Font.BuilderSansMedium
     local value = caption(row, "", 265, 4, 148, 24, 13)
@@ -893,10 +903,109 @@ local function slider(y, text, key, low, high, precision, format, parent)
             local t = math.clamp((pos.X-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X), 0, 1)
             Config[key] = math.floor((low + t*(high-low))*precision + 0.5)/precision
             paint()
+            if changed then changed() end
         end
     end)
     table.insert(refreshers, paint)
     paint()
+end
+
+-- Local sky tint. Keep existing sky textures, clock and lighting effects intact.
+do
+    local page=pages[11]
+    local lighting=game:GetService("Lighting")
+    local atmosphere,original,owned
+    function pref.restoreSky()
+        if atmosphere then
+            if owned then atmosphere:Destroy()
+            elseif atmosphere.Parent==lighting then
+                for key,value in pairs(original) do atmosphere[key]=value end
+            end
+        end
+        atmosphere,original,owned=nil,nil,nil
+    end
+    local function tint()
+        if not Config.SkyTint or Config.SkyStrength==0 then pref.restoreSky() return end
+        if not atmosphere or atmosphere.Parent~=lighting then
+            atmosphere=lighting:FindFirstChildOfClass("Atmosphere")
+            owned=not atmosphere
+            if owned then
+                atmosphere=Instance.new("Atmosphere")
+                atmosphere.Name="TsSkyTint"
+                atmosphere.Parent=lighting
+            end
+            original={Color=atmosphere.Color,Decay=atmosphere.Decay,
+                Density=atmosphere.Density,Haze=atmosphere.Haze}
+        end
+        local t=Config.SkyStrength/100
+        local colour=Color3.fromHex(pref.sky)
+        atmosphere.Color=original.Color:Lerp(colour,t)
+        atmosphere.Decay=original.Decay:Lerp(colour,t)
+        atmosphere.Density=original.Density+(0.39-original.Density)*t
+        atmosphere.Haze=original.Haze+(2.1-original.Haze)*t
+    end
+    local controls=group(page,"SkyControls",0,108)
+    toggle(controls,0,"Sky tint","SkyTint","EnableSky",nil,tint)
+    rule(controls,16,48,398)
+    slider(50,"Intensity","SkyStrength",0,100,1,"%.0f%%",controls,tint)
+    section(page,"SKY PRESETS",122)
+    local colours={{"Glacier","72BCFF"},{"Lagoon","43E3CB"},{"Dusk","9980FF"},
+        {"Rose","FF8DC6"},{"Sunset","FF985F"},{"Midnight","33478D"}}
+    local chips={}
+    section(page,"CUSTOM COLOUR",251)
+    local box=element("TextBox",page,"SkyHex",0,278,206,43,surface,9)
+    box.Font,box.TextSize=Enum.Font.BuilderSansMedium,15
+    box.ClearTextOnFocus=false
+    box.TextColor3,box.PlaceholderText=ink,"#RRGGBB"
+    edge(box)
+    local preview=element("Frame",box,"SkyPreview",13,12,19,19,ink,6)
+    local apply=element("TextButton",page,"SkyApply",216,278,102,43,mint,9)
+    apply.Text,apply.TextColor3="Apply",panel
+    local reset=element("TextButton",page,"SkyReset",328,278,102,43,surface,9)
+    reset.Text="Reset"
+    local hint=label(page,"",1,331,429,24,13,muted)
+    local function paint()
+        box.Text="#"..pref.sky
+        preview.BackgroundColor3=Color3.fromHex(pref.sky)
+        for i,b in ipairs(chips) do
+            local active=pref.sky==colours[i][2]
+            b.Text="      "..colours[i][1]..(active and "  ✓" or "")
+            b.TextColor3=active and mint or ink
+            b.BackgroundColor3=active and rgb(12,32,25) or surface
+        end
+        hint.TextColor3=muted
+        hint.Text="Choose a preset or enter a hex colour. Reset restores the game sky."
+    end
+    local function choose(hex)
+        pref.sky=hex
+        Config.SkyTint=hex~=nil
+        if not hex then pref.sky="72BCFF" end
+        if not hex or Config.SkyStrength==0 then Config.SkyStrength=65 end
+        for _,refresh in ipairs(refreshers) do refresh() end
+        paint()
+        tint()
+        pref.save()
+    end
+    for i,pair in ipairs(colours) do
+        local b=element("TextButton",page,"Sky"..pair[1],((i-1)%3)*146,
+            148+math.floor((i-1)/3)*47,138,40,surface,9)
+        b.TextSize=13
+        element("Frame",b,"Sample",11,11,18,18,Color3.fromHex(pair[2]),6)
+        b.TextXAlignment=Enum.TextXAlignment.Center
+        chips[i]=b
+        listen(b,"Activated",function() choose(pair[2]) end)
+    end
+    local function submit()
+        local hex=box.Text:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        if hex then choose(hex:upper()) else
+            hint.Text,hint.TextColor3="Enter six hex digits, like #72BCFF.",rgb(255,148,143)
+        end
+    end
+    listen(box,"FocusLost",function(enter) if enter then submit() end end)
+    listen(apply,"Activated",submit)
+    listen(reset,"Activated",function() choose(nil) end)
+    paint()
+    tint()
 end
 
 -- Shared panels keep related controls together without a border on each row.
@@ -2510,6 +2619,7 @@ local stopped = false
 local function cleanup()
     if stopped then return end
     stopped = true
+    pref.restoreSky()
     pref.save()
     markLayer:Destroy()
     stopTraces()
