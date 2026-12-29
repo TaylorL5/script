@@ -115,7 +115,7 @@ end
 local brand = "Tactix"
 local function launch()
 Config.SkyTint,Config.SkyStrength=false,65
-local pref = {feed={enabled=true,damage=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
+local pref = {feed={size=100,enabled=true,damage=true,dealt=true,death=true,kill=true,x=0,y=0.5},theme=1,shape=1,profiles={},sky="72BCFF",key="RightShift", reserved={F4=true,F6=true,F7=true,F8=true,Escape=true,Unknown=true}}
 function pref.title()
     return (pref.key:gsub("(%l)(%u)", "%1 %2"))
 end
@@ -143,6 +143,7 @@ do
                     local saved=data.feed[k]
                     if type(saved)==type(v) then
                         if type(saved)=="boolean" then pref.feed[k]=saved
+                        elseif k=="size" and saved==saved then pref.feed.size=math.floor(math.clamp(saved,50,150)+0.5)
                         elseif saved==saved then pref.feed[k]=math.clamp(saved,0,1) end
                     end
                 end
@@ -525,7 +526,7 @@ do
         "style glow colours colors compact match skeleton picker hsv hex custom",
         "configs presets slots session save load import export code",
         "home my player session fps ping account age walkspeed overview",
-        "settings combat feed damage taken hit kill death move themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
+        "settings combat feed alert size damage dealt outgoing taken hit kill death move themes red black violet colour menu key keyboard shortcut autosave notifications alerts camera fov keybinds shortcuts watermark self destruct selfdestruct unload",
         "friends friend list ignore exclude bots",
         "world sky color colour atmosphere tint intensity strength custom hex sunset dusk","server rejoin hop low population switch lobby"}
     local results=element("Frame",content,"Results",671,51,228,50,rgb(8,8,9),8)
@@ -1312,16 +1313,16 @@ unload.TextSize=13
 do
     local page=element("Frame",settingsHost,"AlertsPanel",0,46,430,336)
     view.alerts=page
-    local options=group(page,"AlertOptions",0,188)
-    local spot=group(page,"Placement",201,84)
-    local move=element("TextButton",spot,"MoveFeed",12,36,197,36,mint,7)
+    local options=group(page,"AlertOptions",0,148)
+    local spot=group(page,"Placement",221,76)
+    local move=element("TextButton",spot,"MoveFeed",12,32,197,34,mint,7)
     move.Text,move.TextColor3="Move",panel
-    local reset=element("TextButton",spot,"ResetFeed",219,36,199,36,pref.tone[14],7)
+    local reset=element("TextButton",spot,"ResetFeed",219,32,199,34,pref.tone[14],7)
     reset.Text="Reset position"
     caption(spot,"Feed position",14,4,214,27,14)
     local lock=label(spot,"Locked",255,4,158,27,13,muted)
     lock.TextXAlignment=Enum.TextXAlignment.Right
-    view.note(page,296,"Alerts last 3 seconds. Select Move, drag, then Done.")
+    label(page,"Alerts last 3 seconds. Select Move, drag, then Done.",10,304,410,26,12,muted)
     local host=element("Frame",ScreenGui,"CombatFeed",0,0,556,114)
     host.ZIndex=10
     local factor=Instance.new("UIScale")
@@ -1345,10 +1346,13 @@ do
     local queue,rows={},{}
     local editing=false
     local px,py,spanX,spanY=0,0,0,0
+    local preview={title="Sample alert",detail="Left arm   ·   −18 HP",meta="Behind  ·  24 studs",ping="62 ms",age=0.3,y=40}
+    local sampleTime=0
+    Config.AlertSize=pref.feed.size
     local function place()
         local size=ScreenGui.AbsoluteSize
         if size.X<=0 or size.Y<=0 then return end
-        local zoom=math.clamp(math.min((size.X-16)/556,(size.Y-16)/114),0.1,1)
+        local zoom=math.max(0.1,math.min((size.X-16)/556,(size.Y-16)/114,Config.AlertSize/100))
         factor.Scale=zoom
         spanX=math.max(0,size.X-556*zoom-16)
         spanY=math.max(0,size.Y-114*zoom-16)
@@ -1357,6 +1361,12 @@ do
         host.Position=UDim2.fromOffset(math.floor(px),math.floor(py))
     end
     place()
+    local sizePanel=group(page,"AlertSizing",156,57)
+    slider(0,"Alert size","AlertSize",50,150,1,"%.0f%%",sizePanel,function()
+        pref.feed.size=Config.AlertSize
+        place()
+        sampleTime=1.5
+    end)
     listen(ScreenGui,"Changed",function(k) if k=="AbsoluteSize" then place() end end)
     for i=1,3 do
         local card=element("Frame",host,"Alert"..i,0,0,556,34,panel,2)
@@ -1387,14 +1397,17 @@ do
             item.age=item.age+dt
             if item.age>=3 then table.remove(queue,i) end
         end
-        host.Visible=editing or #queue>0
+        sampleTime=math.max(0,sampleTime-dt)
+        local showSample=sampleTime>0 and #queue==0 and menu.Visible and page.Visible and settingsHost.Visible
+        host.Visible=editing or #queue>0 or showSample
         for i,row in ipairs(rows) do
-            local item=queue[i]
+            local item=queue[i] or (showSample and i==1 and preview or nil)
             row.card.Visible=not editing and item~=nil
             if item then
                 local a=item.age
-                local alpha=math.min(1-(1-math.clamp(a/0.24,0,1))^3,1-math.clamp((a-2.68)/0.32,0,1)^2)
-                local target=(114-#queue*40+6)/2+(i-1)*40
+                local enter=(item.kind=="damage" or item.kind=="dealt") and 0.75+0.25*math.clamp(a/0.08,0,1) or 1-(1-math.clamp(a/0.24,0,1))^3
+                local alpha=math.min(enter,1-math.clamp((a-2.68)/0.32,0,1)^2)
+                local target=(114-math.max(1,#queue)*40+6)/2+(i-1)*40
                 item.y=item.y+(target-item.y)*(1-math.exp(-19*dt))
                 local direction=pref.feed.x>0.5 and 1 or -1
                 local x=direction*(1-alpha)*38
@@ -1421,16 +1434,22 @@ do
         view.tickFeed(0)
         pref.save()
     end
-    for i,item in ipairs({{"Combat alerts","enabled"},{"Damage taken","damage"},{"Kills","kill"},{"Deaths","death"}}) do
+    for i,item in ipairs({{"Combat alerts","enabled"},{"Damage taken","damage"},{"Damage dealt","dealt"},{"Kills","kill"},{"Deaths","death"}}) do
         local key="Feed"..item[2]
         Config[key]=pref.feed[item[2]]
-        toggle(options,1+(i-1)*46,item[1],key,key,nil,function()
+        local y=i==1 and 1 or i<=3 and 49 or 97
+        local x
+        if i>1 then x=i%2==0 and 0 or 220 end
+        toggle(options,y,item[1],key,key,x,function()
             pref.feed[item[2]]=Config[key]
             sync()
-        end,46)
-        if i<4 then rule(options,18,46*i,394) end
+        end,48)
     end
+    rule(options,18,49,394)
+    rule(options,18,97,394)
+    element("Frame",options,"Divider",215,58,1,78,dim)
     local function edit(on)
+        sampleTime=0
         editing=on
         drag=nil
         editor.Visible=on
@@ -1528,11 +1547,10 @@ do
         local part=bodyName(value)
         if not part then return end
         local now=feedTime
-        if pending.amount and not pending.part and now-pending.time<0.18 then
-            pending.part=part
-        elseif pending.recent and now-pending.time<0.18 and not pending.amount then
+        if pending.recent and now-pending.time<0.18 then
             pending.recent.detail=part.."   ·   "..pending.recent.detail
             pending.recent=nil
+            view.tickFeed(0)
         else
             pending.nextPart,pending.nextTime=part,now
         end
@@ -1542,28 +1560,56 @@ do
     hit.Name="TactixHitPart"
     hit.Parent=ScreenGui
     listen(hit,"Event",reportPart)
-    local function flushHit()
-        if not pending.amount then return end
-        local amount=pending.amount
+    local function damage(h,model,amount,hp)
+        local part=pending.nextTime and feedTime-pending.nextTime<=0.18 and pending.nextPart
+        pending.nextTime,pending.nextPart=nil,nil
         local loss=amount<0.05 and "<0.1" or amount<1 and string.format("%.1f",amount) or tostring(math.floor(amount+0.5))
-        local info=(pending.part and pending.part.."   ·   " or "").."−"..loss.." HP"
-        local side,dist=direction(pending.source)
-        if not side and pending.human and pending.human.Parent then
-            side,dist=direction(attacker(pending.human,pending.human.Parent))
-        end
-        local meta=bearing(pending.side or side,pending.distance or dist,math.ceil(pending.hp).." HP remaining")
+        local info=(part and part.."   ·   " or "").."−"..loss.." HP"
+        local side,dist=direction(attacker(h,model))
+        local meta=bearing(side,dist,math.ceil(hp).." HP remaining")
         local alert=send("damage","Damage taken",info,meta)
-        pending.recent=not pending.part and alert or nil
-        pending.amount,pending.part=nil,nil
+        pending.time=feedTime
+        pending.recent=not part and alert or nil
+        pending.locate=not side and alert or nil
+        pending.human=h
+        view.tickFeed(0)
     end
     local previousTick=view.tickFeed
     view.tickFeed=function(dt)
         feedTime=feedTime+dt
-        if pending.amount then
-            pending.wait=pending.wait+dt
-            if pending.part or pending.wait>=0.14 then flushHit() end
+        if pending.locate and dt>0 then
+            local h=pending.human
+            if feedTime-pending.time>0.18 or not h.Parent then
+                pending.locate=nil
+            else
+                local side,dist=direction(attacker(h,h.Parent))
+                if side then
+                    pending.locate.meta=bearing(side,dist)
+                    pending.locate=nil
+                end
+            end
         end
         previousTick(dt)
+    end
+    -- Use replicated attacker information, never the selected target or fire input.
+    local function credited(h,model)
+        for _,obj in ipairs({h,model}) do
+            local id=tonumber(obj:GetAttribute("LastAttackerUserId") or obj:GetAttribute("LastDamagerUserId"))
+            if id then return id==LocalPlayer.UserId end
+        end
+        for _,obj in ipairs({h,model}) do
+            for _,key in ipairs({"creator","Creator","LastAttacker","LastDamager"}) do
+                local tag=obj:FindFirstChild(key)
+                if tag and tag:IsA("ObjectValue") and tag.Value then
+                    return tag.Value==LocalPlayer or tag.Value==LocalPlayer.Character
+                end
+            end
+        end
+        return false
+    end
+    local function hitAmount(amount)
+        if amount<0.05 then return "<0.1 HP" end
+        return (amount<1 and string.format("%.1f",amount) or tostring(math.floor(amount+0.5))).." HP"
     end
     function view.watchHuman(h)
         if watches[h] or not h.Parent then return end
@@ -1576,11 +1622,11 @@ do
         local born,firstHit,lastHit,hits=os.clock(),nil,nil,0
         local old=h.Health
         local dead=old<=0
+        local confirmedKill
         local function death()
             if dead then return end
             dead=true
             local own=model==LocalPlayer.Character
-            if own then flushHit() end
             local source=attacker(h,model)
             if own then
                 local now=os.clock()
@@ -1595,7 +1641,7 @@ do
                 send("death","You died",detail,meta)
             elseif source==LocalPlayer then
                 local side,dist=direction(model)
-                send("kill","Kill confirmed",who(Players:GetPlayerFromCharacter(model) or model),bearing(side,dist,"Eliminated"))
+                confirmedKill=send("kill","Kill confirmed",who(Players:GetPlayerFromCharacter(model) or model),bearing(side,dist,"Eliminated"))
             end
         end
         hook(h.Died,death)
@@ -1616,6 +1662,7 @@ do
             old=value
             if value>0 and dead then
                 dead=false
+                confirmedKill=nil
                 born,firstHit,lastHit,hits=os.clock(),nil,nil,0
             end
             if model==LocalPlayer.Character and value<before and before>0 then
@@ -1624,16 +1671,23 @@ do
                 lastHit,hits=now,hits+1
             end
             if model==LocalPlayer.Character and value<before and before>0 and pref.feed.enabled and pref.feed.damage then
-                flushHit()
-                local now=feedTime
-                pending.hp,pending.human=math.max(0,value),h
-                pending.source=attacker(h,model)
-                pending.side,pending.distance=direction(pending.source)
-                pending.amount,pending.time,pending.wait=before-math.max(0,value),now,0
-                if pending.nextTime and now-pending.nextTime<=0.18 then pending.part=pending.nextPart end
-                pending.nextTime,pending.nextPart=nil,nil
+                damage(h,model,before-math.max(0,value),math.max(0,value))
             end
             if value<=0 then death() end
+            if model~=LocalPlayer.Character and before>0 and value<before
+                and pref.feed.enabled and pref.feed.dealt then
+                local amount=before-math.max(0,value)
+                if value<=0 and confirmedKill then
+                    confirmedKill.detail=hitAmount(amount).."  ·  "..confirmedKill.detail
+                    view.tickFeed(0)
+                elseif credited(h,model) or (value<=0 and attacker(h,model)==LocalPlayer) then
+                    local target=Players:GetPlayerFromCharacter(model) or model
+                    local detail=hitAmount(amount).."  ·  "..who(target)
+                    local meta=math.ceil(math.max(0,value)).." HP left"
+                    send("dealt","Damage dealt",detail,meta)
+                    view.tickFeed(0)
+                end
+            end
         end)
     end
     function view.unwatchHuman(h)
