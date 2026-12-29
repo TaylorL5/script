@@ -4,6 +4,22 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 
+-- LOCAL ACCESS SETTINGS. Replace the example IDs and remove the leading --.
+-- Client-side convenience only. Enforce real permissions on your game server.
+local Access = {
+    DenyAll = false, -- true disables loading for everyone
+    Users = {
+        -- [592080947] = true,
+    },
+    Games = { -- game.GameId (entire experience)
+        -- [85144937817055] = true,
+        -- [123974602339071] = true,
+    },
+    Places = { -- game.PlaceId (one place)
+        -- [123456789] = true,
+    },
+}
+
 -- CONFIGURATION
 local Config = {
     DimStrength = 56,
@@ -261,7 +277,6 @@ do
         else pref.status.Text="Saved for this session" end
     end
 end
-local function launch()
 -- UI colours are separate from the user's glow and sky colours.
 pref.schemes={
     {rgb(145,141,255),rgb(32,29,53),rgb(140,95,244),rgb(121,86,217),rgb(91,86,245),rgb(97,103,241),rgb(99,87,198),
@@ -272,6 +287,185 @@ pref.schemes={
      rgb(6,6,7),rgb(15,15,16),rgb(18,18,19),rgb(21,21,22),rgb(19,19,20),rgb(20,20,21),rgb(17,17,18),rgb(22,22,23),rgb(28,28,29),rgb(1,1,1)}
 }
 pref.tone=pref.schemes[pref.theme]
+-- The launcher owns only its own UI and session timer. Nothing in launch()
+-- runs until the user chooses Load GUI and passes the local access checks.
+local function openHub(proceed)
+    local place,universe,user=game.PlaceId or 0,game.GameId or 0,LocalPlayer.UserId
+    local function denied()
+        if Access.DenyAll then return "Loading is disabled." end
+        if Access.Users[user] then return "Access denied for this account." end
+        if Access.Games[universe] then return "Access denied for this experience." end
+        if Access.Places[place] then return "Access denied for this place." end
+    end
+    local tone=pref.schemes[pref.theme]
+    local accent=tone[1]
+    local layers,lights={},{}
+    local glass=glassPainter(layers,lights)
+    local function surfaceBox(parent,key,x,y,w,h,outer)
+        local obj=element("Frame",parent,key,x,y,w,h,outer and tone[8] or tone[17],outer and 17 or 11)
+        if pref.glass then
+            glass(obj,outer and 0.29 or 0.38,outer)
+            local layer=layers[#layers]
+            obj.BackgroundTransparency=layer.alpha
+            layer.film.Visible=true
+        else
+            local rim=Instance.new("UIStroke")
+            rim.Color,rim.Parent=dim,obj
+        end
+        return obj
+    end
+    local function text(parent,key,str,x,y,w,h,size,color,alignment)
+        local t=label(parent,str,x,y,w,h,size,color or ink)
+        t.Name=key
+        t.TextTruncate=Enum.TextTruncate.AtEnd
+        t.Font=size>=14 and Enum.Font.BuilderSansBold or Enum.Font.BuilderSansMedium
+        if alignment then t.TextXAlignment=alignment end
+        return t
+    end
+    local mid,right=Enum.TextXAlignment.Center,Enum.TextXAlignment.Right
+    local hub=surfaceBox(ScreenGui,"LaunchHub",0,0,798,430,true)
+    hub.AnchorPoint=Vector2.new(0.5,0.5)
+    hub.Position=UDim2.fromScale(0.5,0.5)
+    local zoom=Instance.new("UIScale")
+    zoom.Parent=hub
+    local bar=surfaceBox(hub,"HubHeader",14,14,770,54)
+    text(bar,"HubBrand",brand,17,0,124,54,19,accent)
+    local loadTab=element("TextButton",bar,"LoadTab",152,7,112,40,nil,8)
+    local guideTab=element("TextButton",bar,"GuideTab",269,7,96,40,nil,8)
+    loadTab.Text,guideTab.Text="Load GUI","Guide"
+    local underline=element("Frame",bar,"HubUnderline",179,46,58,2,accent,1)
+    local quit=element("TextButton",bar,"CloseHub",722,8,38,38,tone[9],8)
+    quit.Text,quit.TextSize="×",20
+    local profile=surfaceBox(hub,"HubPlayer",14,82,350,334)
+    text(profile,"PlayerHeading","My Player",0,8,350,26,14,ink,mid)
+    element("Frame",profile,"Accent",154,35,42,2,accent,1)
+    for n=1,4 do
+        local r=34+n*10
+        local halo=element("Frame",profile,"Halo",175-r,117-r,r*2,r*2,nil,r)
+        local line=Instance.new("UIStroke")
+        line.Color,line.Transparency,line.Parent=accent,0.67+n*0.06,halo
+    end
+    local avatar=element("ImageLabel",profile,"HubAvatar",98,40,154,154)
+    avatar.Image="rbxthumb://type=Avatar&id="..user.."&w=420&h=420"
+    avatar.ScaleType=Enum.ScaleType.Fit
+    text(profile,"Name",LocalPlayer.DisplayName or LocalPlayer.Name,12,191,326,25,18,ink,mid)
+    text(profile,"Handle","@"..LocalPlayer.Name,12,216,326,18,13,muted,mid)
+    element("Frame",profile,"Rule",16,241,318,1,dim)
+    local function detail(n,k,v)
+        local y=247+(n-1)*27
+        text(profile,"Field",k,17,y,116,24,13,muted)
+        return text(profile,"Value",v,134,y,198,24,14,ink,right)
+    end
+    detail(1,"User ID",tostring(user))
+    detail(2,"Account age",tostring(LocalPlayer.AccountAge).." days")
+    local speed=detail(3,"Walk speed","—")
+    local live=surfaceBox(hub,"HubSession",378,82,406,115)
+    text(live,"SessionHeading","Live Session",0,7,406,25,14,ink,mid)
+    element("Frame",live,"Accent",182,34,42,2,accent,1)
+    local stats={}
+    for i,k in ipairs({"FPS","Ping","Time","Players"}) do
+        local x=7+(i-1)*98
+        if i>1 then element("Frame",live,"Rule",x,50,1,47,dim) end
+        text(live,"Metric",k,x,45,98,19,12,muted,mid)
+        stats[i]=text(live,"Hub"..k,"—",x,66,98,30,16,ink,mid)
+    end
+    local gameCard=surfaceBox(hub,"DetectedGame",378,210,406,206)
+    local reason=denied()
+    local status=text(gameCard,"Detection","Detecting game…",18,12,370,25,13,accent)
+    local name=text(gameCard,"GameName",place>0 and ("Place "..place) or "Local session",18,40,370,32,20)
+    text(gameCard,"GameIDs","Place ID  "..place.."    ·    Game ID  "..universe,18,73,370,22,12,muted)
+    text(gameCard,"AccessInfo",reason or "Ready to open the menu.",18,103,370,26,13,reason and rgb(255,147,147) or muted)
+    local go=element("TextButton",gameCard,"LoadGUI",16,143,374,47,reason and tone[10] or accent,10)
+    go.Text=reason and "Access denied" or "Load GUI   →"
+    go.TextColor3=reason and muted or panel
+    go.Font=Enum.Font.BuilderSansBold
+    go.Active=not reason
+    local guide=surfaceBox(hub,"HubGuide",378,210,406,206)
+    text(guide,"GuideHeading","Getting started",18,12,370,28,17)
+    for n,line in ipairs({"Check the game and place ID on Load GUI.",
+        "Select Load GUI to start the six-second intro.",
+        "Press "..pref.title().." to open or close the menu.",
+        "Adjust the background in Settings → Themes."}) do
+        text(guide,"Step",tostring(n),18,48+(n-1)*36,24,28,14,accent)
+        text(guide,"Hint",line,44,48+(n-1)*36,350,28,13,ink)
+    end
+    local function switch(info)
+        gameCard.Visible,guide.Visible=not info,info
+        loadTab.TextColor3,guideTab.TextColor3=info and muted or ink,info and ink or muted
+        underline.Position=UDim2.fromOffset(info and 288 or 179,46)
+    end
+    switch(false)
+    loadTab.Activated:Connect(function() switch(false) end)
+    guideTab.Activated:Connect(function() switch(true) end)
+    local function fit()
+        local size=ScreenGui.AbsoluteSize
+        local narrow=size.X<650 and size.Y>size.X
+        local w,h=narrow and 434 or 798,narrow and 777 or 430
+        hub.Size=UDim2.fromOffset(w,h)
+        bar.Size=UDim2.fromOffset(w-28,54)
+        quit.Position=UDim2.fromOffset(w-76,8)
+        guideTab.Size=UDim2.fromOffset(narrow and 84 or 96,40)
+        profile.Position=UDim2.fromOffset(narrow and 42 or 14,82)
+        live.Position=UDim2.fromOffset(narrow and 14 or 378,narrow and 429 or 82)
+        gameCard.Position=UDim2.fromOffset(narrow and 14 or 378,narrow and 557 or 210)
+        guide.Position=gameCard.Position
+        zoom.Scale=math.clamp(math.min((size.X-24)/w,(size.Y-24)/h),0.1,1)
+    end
+    fit()
+    local closed,clock,window,frames=false,0,0,0
+    local sizeConn=ScreenGui.Changed:Connect(function(k) if k=="AbsoluteSize" then fit() end end)
+    local function update(dt)
+        clock=clock+dt
+        if lights[1] then lights[1][2].Rotation=42+25*math.sin(clock) end
+        window=window+dt
+        frames=frames+1
+        if window<0.5 and dt>0 then return end
+        stats[1].Text=window>0 and tostring(math.floor(frames/window+0.5)) or "—"
+        window,frames=0,0
+        local ok,ping=pcall(function() return LocalPlayer:GetNetworkPing() end)
+        stats[2].Text=ok and type(ping)=="number" and math.floor(ping*1000+0.5).." ms" or "—"
+        stats[3].Text=string.format("%02d:%02d",math.floor(clock/60),math.floor(clock%60))
+        stats[4].Text=#Players:GetPlayers().."/"..Players.MaxPlayers
+        local rig=LocalPlayer.Character
+        local human=rig and rig:FindFirstChildOfClass("Humanoid")
+        speed.Text=human and human.WalkSpeed and string.format("%.1f studs/s",human.WalkSpeed) or "—"
+    end
+    update(0)
+    local tickConn=RunService.RenderStepped and RunService.RenderStepped:Connect(update)
+    local destroying
+    local function stop()
+        if closed then return end
+        closed=true
+        sizeConn:Disconnect()
+        if tickConn then tickConn:Disconnect() end
+        if destroying then destroying:Disconnect() end
+    end
+    destroying=ScreenGui.Destroying:Connect(stop)
+    quit.Activated:Connect(function()
+        if closed then return end
+        stop()
+        ScreenGui:Destroy()
+    end)
+    go.Activated:Connect(function()
+        if closed or denied() or not gameCard.Visible then return end
+        stop()
+        hub:Destroy()
+        proceed()
+    end)
+    task.defer(function()
+        if closed then return end
+        status.Text=place>0 and "Game detected" or "Local session detected"
+        if place<=0 then return end
+        local ok,info=pcall(function()
+            return game:GetService("MarketplaceService"):GetProductInfoAsync(place,Enum.InfoType.Asset)
+        end)
+        if not closed and ok and type(info)=="table" and type(info.Name)=="string" and info.Name~="" then
+            name.Text=info.Name
+        end
+    end)
+end
+
+local function launch()
 mint,surface=pref.tone[1],pref.tone[17]
 Config.MenuDim=pref.dim~=false
 Config.MenuParticles=pref.particles~=false
@@ -4172,7 +4366,6 @@ do
     -- Timed intro only. The counter measures elapsed time, not network progress.
     local function loading(enter)
         if not ScreenGui.Parent then return end
-        card:Destroy()
         local duration=6
         local accent=({rgb(174,169,255),rgb(255,106,119),rgb(234,238,246)})[pref.theme]
         local box=element("Frame",ScreenGui,"TactixLoading",0,0,360,246,rgb(5,6,10),24)
@@ -4287,7 +4480,11 @@ do
             local leave=motion(card,0.46,{Position=UDim2.new(0.5,0,0.5,-38)},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
             motion(fit,0.46,{Scale=fit.Scale*0.85},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
             local function showIntro()
-                if RunService.RenderStepped then loading(enter) else card:Destroy() enter() end
+                if not ScreenGui.Parent then return end
+                card:Destroy()
+                openHub(function()
+                    if RunService.RenderStepped then loading(enter) else enter() end
+                end)
             end
             if leave then leave.Completed:Once(showIntro) else showIntro() end
         end
