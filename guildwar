@@ -148,6 +148,8 @@ do
                     end
                 end
             end
+            pref.dim=data.dim~=false
+            pref.particles=data.particles~=false
             pref.glass=data.glass==true
             if data.theme==2 or data.theme==3 then pref.theme=data.theme end
             if data.shape==2 or data.shape==3 or data.shape==4 then pref.shape=data.shape end
@@ -194,7 +196,7 @@ do
         local extra={}
         for _,k in ipairs(attrs) do extra[k]=LocalPlayer:GetAttribute(k) end
         local ok,text=pcall(function()
-            return http:JSONEncode({version=3,feed=pref.feed,glass=pref.glass,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),extra=extra,
+            return http:JSONEncode({version=3,feed=pref.feed,glass=pref.glass,dim=Config.MenuDim,particles=Config.MenuParticles,theme=pref.theme,shape=pref.shape,profiles=pref.profiles,key=pref.key,code=pref.snapshot(),extra=extra,
                 sky=pref.sky,tint=Config.SkyTint,strength=Config.SkyStrength})
         end)
         if not ok then pref.status.Text="Autosave unavailable" return end
@@ -218,6 +220,8 @@ pref.schemes={
 }
 pref.tone=pref.schemes[pref.theme]
 mint,surface=pref.tone[1],pref.tone[17]
+Config.MenuDim=pref.dim~=false
+Config.MenuParticles=pref.particles~=false
 Config.ShowMusic=LocalPlayer:GetAttribute("TxSpotify")==true
 Config.ShowAimStatus=LocalPlayer:GetAttribute("TxAimStatus")~=false
 Config.Notifications = LocalPlayer:GetAttribute("TsHubNotify") ~= false
@@ -794,6 +798,7 @@ local function toggleMenu()
     disarm()
     drag = nil
     menu.Visible = not menu.Visible
+    view.backdrop()
 end
 local markMoved = false
 mark.ZIndex = 1
@@ -1577,6 +1582,7 @@ do
         drag=nil
         editor.Visible=on
         menu.Visible=not on
+        view.backdrop()
         lock.Text=on and "Moving" or "Locked"
         view.tickFeed(0)
         if not on then pref.save() end
@@ -2013,28 +2019,36 @@ do
     end
     section(themes,"MENU COLOURS",0)
     for n,style in ipairs({"Violet","Black & Red","Jet Black"}) do
-        local b=element("TextButton",themes,"Theme"..n,0,31+(n-1)*83,430,73,surface,10)
-        local sw=element("Frame",b,"ThemeSample",13,12,81,49,pref.schemes[n][17],7)
+        local b=element("TextButton",themes,"Theme"..n,0,29+(n-1)*67,430,60,surface,10)
+        local sw=element("Frame",b,"ThemeSample",13,5,81,49,pref.schemes[n][17],7)
         edge(sw)
         element("Frame",sw,"Stripe",10,10,27,4,pref.schemes[n][1],2)
         element("Frame",sw,"Rail",10,22,60,5,rgb(46,46,51),2)
         element("Frame",sw,"Fill",10,22,37,5,pref.schemes[n][7],2)
         element("Frame",sw,"Line",10,35,42,3,rgb(88,88,91),1)
-        caption(b,style,111,12,201,24,16)
-        label(b,({"Purple accents","Red accents","Monochrome controls"})[n],111,37,204,21,13,muted)
-        local active=caption(b,"",306,20,105,32,13)
+        caption(b,style,111,6,201,24,16)
+        label(b,({"Purple accents","Red accents","Monochrome controls"})[n],111,30,204,21,13,muted)
+        local active=caption(b,"",306,14,105,32,13)
         active.TextXAlignment=Enum.TextXAlignment.Right
         choices[n]={button=b,active=active}
         listen(b,"Activated",function() use(n) end)
     end
     view.themeNote=view.note(themes,292,"Changing themes keeps your glow and sky colours.").Parent
     Config.LiquidGlass=pref.glass
-    local material=group(themes,"Material",289,43)
+    local material=group(themes,"Material",233,99)
     toggle(material,0,"Liquid Glass","LiquidGlass","TglGlass",nil,function()
         pref.glass=Config.LiquidGlass
         view.applyGlass()
         pref.save()
-    end,43)
+    end,49)
+    rule(material,16,49,398)
+    element("Frame",material,"Divider",215,62,1,25,dim)
+    local function updateBackdrop()
+        view.backdrop()
+        pref.save()
+    end
+    toggle(material,50,"Dim background","MenuDim","TglMenuDim",0,updateBackdrop,49)
+    toggle(material,50,"Particles","MenuParticles","TglParticles",220,updateBackdrop,49)
     paint()
     switch(false)
 end
@@ -2733,6 +2747,61 @@ overlay.ResetOnSpawn = false
 overlay.ScreenInsets = Enum.ScreenInsets.None
 overlay.DisplayOrder = ScreenGui.DisplayOrder - 1
 overlay.Parent = ScreenGui.Parent
+-- Full-screen decoration shares the inset-free layer below the interactive menu.
+do
+    local shade=element("Frame",overlay,"MenuDim",0,0,0,0,rgb(0,0,0))
+    shade.Size=UDim2.fromScale(1,1)
+    shade.ZIndex=20
+    shade.BackgroundTransparency=0.44
+    shade.Active=false
+    local sky=element("Frame",overlay,"MenuParticles",0,0,0,0)
+    sky.Size=shade.Size
+    sky.ZIndex=21
+    sky.Active=false
+    sky.ClipsDescendants=true
+    local dots={}
+    local elapsed,clock,count=0,0,0
+    local function resize()
+        local size=overlay.AbsoluteSize
+        local target=math.clamp(math.floor(size.X*size.Y/24000),16,84)
+        if not Config.MenuParticles or not menu.Visible then return end
+        if count==target then return end
+        for i=#dots+1,target do
+            local depth=(i*0.41421356)%1
+            local width=depth>0.88 and 3 or depth>0.44 and 2 or 1
+            local dot=element("Frame",sky,"Mote"..i,0,0,width,width,rgb(239,244,255),width)
+            dot.ZIndex=22
+            dot.Active=false
+            dot.AnchorPoint=Vector2.new(0.5,0.5)
+            dots[i]={dot=dot,x=(i*0.754877666)%1,y=(i*0.569840291)%1,
+                phase=i*2.39996,depth=depth}
+        end
+        count=target
+        for i,d in ipairs(dots) do d.dot.Visible=i<=count end
+    end
+    function view.drift(dt)
+        if not sky.Visible then return end
+        elapsed=elapsed+dt
+        if elapsed<1/30 then return end
+        clock=clock+math.min(elapsed,0.1)
+        elapsed=0
+        for i=1,count do
+            local d=dots[i]
+            local t=clock*(0.28+0.22*d.depth)+d.phase
+            local y=(d.y-clock*(0.012+0.019*d.depth))%1
+            local fade=math.min(1,y*12,(1-y)*12)
+            d.dot.Position=UDim2.fromScale(d.x+0.015*math.sin(t),y)
+            d.dot.BackgroundTransparency=1-fade*(0.31+0.37*d.depth+0.13*math.sin(t*2))
+        end
+    end
+    function view.backdrop()
+        shade.Visible=menu.Visible and Config.MenuDim
+        sky.Visible=menu.Visible and Config.MenuParticles
+        if sky.Visible then resize() view.drift(1/30) end
+    end
+    listen(overlay,"Changed",function(k) if k=="AbsoluteSize" then resize() end end)
+    view.backdrop()
+end
 local circle = element("Frame", overlay, "AimCircle", 0, 0, 280, 280, nil)
 circle.AnchorPoint = Vector2.new(0.5, 0.5)
 circle.Position = UDim2.fromScale(0.5, 0.5)
@@ -3697,6 +3766,7 @@ end
 local appliedRevision = 0
 local previousMode
 local function render(dt)
+    view.drift(dt)
     view.tickFeed(dt)
     pref.elapsed=(pref.elapsed or 0)+dt
     if pref.elapsed>=0.6 and not drag then pref.elapsed=0 pref.save() end
